@@ -146,7 +146,19 @@ Entra a: **http://localhost:3000/index.html**
 | `GET /api/constancias/alumnos` | Jefe Oficina / Vinculación | Lista alumnos con servicio activo y el estado de sus 4 requisitos de liberación (`reportes 1, 2, 3` y `carta de terminación`) (CU15). |
 | `POST /api/constancias` | Jefe Oficina / Vinculación | Sube la Constancia de Terminación en PDF asignando folio único `ITC-SS-AAAA-0001` y completando las horas del expediente (CU15). |
 | `GET /api/constancias/:id/pdf` | Jefe / Alumno dueño | Descarga el PDF de la Constancia de Terminación. |
+| `GET /api/cartas/alumnos` | Jefe Oficina / Vinculación | Lista alumnos con servicio activo, archivos enviados e historial de expediciones (CU08). |
+| `POST /api/cartas/generar` | Jefe Oficina / Vinculación | Genera y descarga un formato oficial editable en Word (`.docx`) con datos precargados del alumno y programa (CU08). |
+| `POST /api/cartas/subir` | Jefe Oficina / Vinculación | Sube un archivo PDF o Word (`.docx`, máx. 5 MB) para que el alumno lo descargue en su panel. |
+| `GET /api/alumno/cartas` | Alumno | Lista los archivos y cartas enviados por la Oficina de SS / Vinculación al alumno. |
+| `GET /api/cartas/archivo/:id` | Jefe / Alumno dueño | Descarga el archivo enviado por los jefes. |
+| `DELETE /api/cartas/archivo/:id` | Jefe Oficina / Vinculación | Elimina un archivo enviado a un alumno. |
 
-
-
-usuarios`.
+### 6. Roles, Cuentas y Respaldos (CU14 — `rutasAdmin.js`)
+| Método y ruta | Rol | Descripción |
+|---|---|---|
+| `GET /api/admin/usuarios` | Administrador | Lista todas las cuentas de usuario con su rol y estado (`Activo` / `Inactivo`). |
+| `PUT /api/admin/usuarios/:id` | Administrador | Cambia el rol y/o estado de una cuenta previa confirmación explícita y lo registra en `bitacora_logs`. |
+| `GET /api/admin/respaldos` | Administrador | Lista los respaldos `.json.gz` guardados con marca de tiempo y su historial en bitácora. |
+| `POST /api/admin/respaldos/generar` | Administrador | Genera una copia de seguridad comprimida (`.json.gz`) de todas las tablas con timestamp y la registra en bitácora. |
+| `GET /api/admin/respaldos/:archivo/descargar` | Administrador | Descarga un archivo de respaldo guardado. |
+| `POST /api/admin/respaldos/restaurar` | Administrador | Verifica la integridad de un respaldo previa confirmación explícita y registra la operación en bitácora. |

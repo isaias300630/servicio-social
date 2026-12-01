@@ -14,6 +14,7 @@ const rutasValidacion = require('./rutas/rutasValidacion');
 const rutasReportes = require('./rutas/rutasReportes');
 const rutasConstancias = require('./rutas/rutasConstancias');
 const rutasPropuestas = require('./rutas/rutasPropuestas');
+const rutasCartas = require('./rutas/rutasCartas');
 
 const app = express();
 app.use(express.json({ limit: '1mb' }));
@@ -34,6 +35,7 @@ app.use('/api', rutasValidacion);
 app.use('/api', rutasReportes);
 app.use('/api', rutasConstancias);
 app.use('/api', rutasPropuestas);
+app.use('/api', rutasCartas);
 
 // Si piden una ruta de la API que no existe.
 app.use('/api', (req, res) => {

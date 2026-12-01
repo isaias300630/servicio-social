@@ -1,0 +1,98 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Respaldos del Sistema | TecNM Campus Culiacán</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Montserrat:wght@400;500;600;700;800&family=Open+Sans:wght@400;600;700&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="css/estilos.css">
+    <link rel="stylesheet" href="css/jefe.css">
+    <link rel="stylesheet" href="css/admin.css">
+</head>
+<body>
+    <main class="pagina">
+        <header class="encabezado">
+            <div>
+                <p class="encabezado__rol">Respaldos de Base de Datos (CU14)</p>
+                <h1 class="encabezado__nombre">Respaldos y Restauración</h1>
+                <p class="encabezado__periodo">Genera copias de seguridad comprimidas con marca de tiempo, descárgalas o verifica su integridad. Cada acción se registra en la bitácora.</p>
+            </div>
+            <nav class="barra barra--derecha">
+                <a href="admin.html" class="boton boton-outline">Volver al panel</a>
+                <a href="usuarios-admin.html" class="boton boton-outline">Roles y cuentas</a>
+                <a href="#" class="boton boton-gris" id="cerrarSesion">Cerrar sesión</a>
+            </nav>
+        </header>
+
+        <!-- Accion principal: generar respaldo -->
+        <section class="tarjeta">
+            <div class="cabecera-seccion">
+                <h2 class="subtitulo">Generar nueva copia de seguridad</h2>
+            </div>
+            <p style="font-size: 1.45rem; color: var(--texto-secundario); margin-bottom: 1.6rem;">
+                Exporta todas las tablas del sistema en un archivo comprimido <code>.json.gz</code> con marca de tiempo (hora de Culiacán) en almacenamiento seguro.
+            </p>
+            <button type="button" class="boton" id="btnGenerarRespaldo">Generar respaldo ahora</button>
+        </section>
+
+        <!-- Respaldos disponibles en el servidor -->
+        <section class="tarjeta">
+            <div class="cabecera-seccion">
+                <h2 class="subtitulo">Respaldos guardados</h2>
+            </div>
+            <div class="tabla-contenedor">
+                <table class="tabla-bitacora">
+                    <thead>
+                        <tr>
+                            <th>Archivo (timestamp)</th>
+                            <th>Fecha de generación</th>
+                            <th>Tamaño</th>
+                            <th>Acciones</th>
+                        </tr>
+                    </thead>
+                    <tbody id="cuerpoRespaldos">
+                        <tr><td colspan="4" class="vacio">Cargando respaldos...</td></tr>
+                    </tbody>
+                </table>
+            </div>
+        </section>
+
+        <!-- Historial de respaldos en bitacora -->
+        <section class="tarjeta">
+            <div class="cabecera-seccion">
+                <h2 class="subtitulo">Historial de respaldos y restauraciones en bitácora</h2>
+            </div>
+            <div class="tabla-contenedor">
+                <table class="tabla-bitacora">
+                    <thead>
+                        <tr>
+                            <th>Fecha y hora</th>
+                            <th>Administrador</th>
+                            <th>Acción</th>
+                            <th>Detalles</th>
+                        </tr>
+                    </thead>
+                    <tbody id="cuerpoHistorial">
+                        <tr><td colspan="4" class="vacio">Cargando historial...</td></tr>
+                    </tbody>
+                </table>
+            </div>
+        </section>
+    </main>
+
+    <footer class="footer-tecnm">
+        <div class="footer-tecnm__contenedor">
+            <div>
+                <strong>Instituto Tecnológico de Culiacán</strong> · Juan de Dios Bátiz 310 Pte., Col. Guadalupe, Culiacán, Sinaloa.
+            </div>
+            <div>
+                © 2026 Tecnológico Nacional de México
+            </div>
+        </div>
+    </footer>
+
+    <script src="js/respaldos.js"></script>
+</body>
+</html>

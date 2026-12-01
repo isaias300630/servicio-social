@@ -64,6 +64,47 @@ async function cargarPanel() {
     mostrarConstancia(datos.constancia);
     mostrarPrograma(a, datos.programa);
     mostrarDocumentos(lista, datos);
+    cargarCartasRecibidas();
+}
+
+// Cartas y archivos (PDF/Word) enviados por Jefe de Vinculacion o Jefe de Oficina.
+async function cargarCartasRecibidas() {
+    try {
+        const res = await pedir('/api/alumno/cartas');
+        if (!res.ok) return;
+        const cartas = await res.json();
+        const seccion = document.getElementById('seccionCartasRecibidas');
+        const lista = document.getElementById('listaCartasRecibidas');
+        if (!seccion || !lista) return;
+
+        seccion.hidden = !Array.isArray(cartas) || cartas.length === 0;
+        if (seccion.hidden) return;
+
+        lista.innerHTML = cartas.map(c => `
+            <li class="documento">
+                <div>
+                    <p class="documento__nombre">${escapar(c.nombre_archivo)}
+                        <span class="estatus estatus-aceptado">Enviado por oficina</span>
+                    </p>
+                    <p class="documento__detalle">${escapar(c.descripcion || '')} · ${fecha(c.fecha_envio)}</p>
+                </div>
+                <div class="documento__acciones">
+                    <button class="boton-chico boton-oscuro" onclick="descargarCartaEnviada(${Number(c.id_documento)}, '${escapar(c.nombre_archivo)}')">Descargar</button>
+                </div>
+            </li>
+        `).join('');
+    } catch (err) {
+        console.error('Error al cargar cartas recibidas:', err);
+    }
+}
+
+async function descargarCartaEnviada(id, nombre) {
+    const res = await pedir(`/api/cartas/archivo/${id}`);
+    if (!res.ok) return alert((await res.json()).mensaje);
+    const enlace = document.createElement('a');
+    enlace.href = URL.createObjectURL(await res.blob());
+    enlace.download = nombre || `archivo_${id}`;
+    enlace.click();
 }
 
 // Pasos del tramite: induccion, programa, documentos y liberacion (constancia).

@@ -1,0 +1,148 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Generar Cartas y Subir Archivos | TecNM Campus Culiacán</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Montserrat:wght@400;500;600;700;800&family=Open+Sans:wght@400;600;700&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="css/estilos.css">
+    <link rel="stylesheet" href="css/programas.css">
+    <link rel="stylesheet" href="css/jefe.css">
+    <link rel="stylesheet" href="css/alumno.css">
+</head>
+<body>
+    <main class="pagina">
+        <header class="encabezado">
+            <div>
+                <p class="encabezado__rol" id="etiquetaRol">Oficina de Servicio Social y Vinculación</p>
+                <h1 class="encabezado__nombre">Cartas, Formatos y Archivos para Alumnos</h1>
+                <p class="encabezado__periodo">Genera formatos oficiales editables en Word (.docx) con datos precargados (CU08) o sube archivos PDF/Word directamente al expediente del alumno.</p>
+            </div>
+            <nav class="barra barra--derecha">
+                <a href="jefe.html" class="boton boton-outline">Volver al panel</a>
+                <a href="constancias.html" class="boton boton-outline">Constancias</a>
+                <a href="cuenta.html" class="boton boton-outline">Cambiar contraseña</a>
+                <a href="#" class="boton boton-gris" id="cerrarSesion">Cerrar sesión</a>
+            </nav>
+        </header>
+
+        <!-- 1. Generar formato oficial Word (.docx) -->
+        <section class="tarjeta">
+            <div class="cabecera-seccion">
+                <h2 class="subtitulo">1. Generar y expedir formato oficial en Word (.docx)</h2>
+            </div>
+            <form id="formGenerar">
+                <div class="rejilla">
+                    <div class="campo">
+                        <label for="alumnoGenerar">Alumno con servicio social activo *</label>
+                        <select id="alumnoGenerar" required>
+                            <option value="">Cargando alumnos...</option>
+                        </select>
+                    </div>
+                    <div class="campo">
+                        <label for="tipoFormato">Tipo de documento a expedir *</label>
+                        <select id="tipoFormato" required>
+                            <option value="carta_presentacion">Carta de Presentación</option>
+                            <option value="carta_aceptacion">Formato de Carta de Aceptación</option>
+                            <option value="solicitud_ss">Solicitud de Servicio Social</option>
+                            <option value="reporte_bimestral">Formato de Reporte Bimestral</option>
+                            <option value="carta_terminacion">Formato de Carta de Terminación</option>
+                        </select>
+                    </div>
+                </div>
+                <div class="acciones-formulario">
+                    <button type="submit" class="boton" id="btnGenerar">Generar y descargar .docx</button>
+                </div>
+            </form>
+        </section>
+
+        <!-- 2. Subir archivo PDF o Word para un alumno -->
+        <section class="tarjeta">
+            <div class="cabecera-seccion">
+                <h2 class="subtitulo">2. Subir archivo (PDF o Word) para un alumno</h2>
+                <span class="regla-pdf">PDF o .docx · Máximo 5 MB</span>
+            </div>
+            <form id="formSubir">
+                <div class="rejilla">
+                    <div class="campo">
+                        <label for="alumnoSubir">Alumno destinatario *</label>
+                        <select id="alumnoSubir" required>
+                            <option value="">Cargando alumnos...</option>
+                        </select>
+                    </div>
+                    <div class="campo">
+                        <label for="tipoEnvio">Tipo de archivo *</label>
+                        <select id="tipoEnvio" required>
+                            <option value="carta_enviada_presentacion">Carta de Presentación</option>
+                            <option value="carta_enviada_aceptacion">Carta de Aceptación</option>
+                            <option value="carta_enviada_oficio">Oficio / Formato Oficial</option>
+                            <option value="carta_enviada_otro">Otro documento de Servicio Social</option>
+                        </select>
+                    </div>
+                    <div class="campo">
+                        <label for="descripcionArchivo">Descripción o nota para el alumno</label>
+                        <input type="text" id="descripcionArchivo" maxlength="300" placeholder="Ej. Carta de presentación firmada y sellada">
+                    </div>
+                    <div class="campo">
+                        <label for="archivoSubir">Seleccionar archivo (PDF o .docx) *</label>
+                        <input type="file" id="archivoSubir" accept=".pdf,.docx,application/pdf,application/vnd.openxmlformats-officedocument.wordprocessingml.document" required>
+                    </div>
+                </div>
+                <div class="acciones-formulario">
+                    <button type="submit" class="boton" id="btnSubir">Subir y enviar al alumno</button>
+                </div>
+            </form>
+        </section>
+
+        <!-- 3. Archivos enviados por alumno -->
+        <section class="tarjeta">
+            <div class="cabecera-seccion">
+                <h2 class="subtitulo">Archivos enviados a alumnos</h2>
+            </div>
+            <div class="buscador">
+                <input type="search" id="buscarAlumno" placeholder="Buscar por número de control, alumno, carrera o programa...">
+            </div>
+            <div id="listaAlumnosArchivos">
+                <p class="nota">Cargando...</p>
+            </div>
+        </section>
+
+        <!-- 4. Historial de expediciones -->
+        <section class="tarjeta">
+            <div class="cabecera-seccion">
+                <h2 class="subtitulo">Historial reciente de expediciones</h2>
+            </div>
+            <div class="tabla-contenedor">
+                <table class="tabla">
+                    <thead>
+                        <tr>
+                            <th>Fecha</th>
+                            <th>No. control</th>
+                            <th>Alumno</th>
+                            <th>Documento expedido</th>
+                        </tr>
+                    </thead>
+                    <tbody id="cuerpoExpediciones">
+                        <tr><td colspan="4">Cargando historial...</td></tr>
+                    </tbody>
+                </table>
+            </div>
+        </section>
+    </main>
+
+    <footer class="footer-tecnm">
+        <div class="footer-tecnm__contenedor">
+            <div>
+                <strong>Instituto Tecnológico de Culiacán</strong> · Juan de Dios Bátiz 310 Pte., Col. Guadalupe, Culiacán, Sinaloa.
+            </div>
+            <div>
+                © 2026 Tecnológico Nacional de México
+            </div>
+        </div>
+    </footer>
+
+    <script src="js/cartas.js"></script>
+</body>
+</html>
