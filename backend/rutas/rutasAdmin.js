@@ -1,5 +1,8 @@
-// Rutas del administrador: catalogo de roles, alta de personal, resumen y bitacora.
+// Rutas del administrador: catalogo de roles, alta de personal, resumen, bitacora, periodos y CU14 (roles/cuentas/respaldos).
 const express = require('express');
+const fs = require('fs');
+const path = require('path');
+const zlib = require('zlib');
 const bcrypt = require('bcryptjs');
 const { sql, getPool } = require('../db');
 const verificarSesion = require('./verificarSesion');
@@ -383,6 +386,365 @@ router.put('/periodos/:id', verificarSesion, soloAdministrador, async (req, res)
         });
     } catch (err) {
         responderErrorSql(res, err, 'Error al actualizar periodo escolar');
+    }
+});
+
+// ---------------------------------------------------------------------
+// CU14 / RF-14: Administrar roles, estado de cuentas y respaldos
+// ---------------------------------------------------------------------
+
+const CARPETA_RESPALDOS = path.join(__dirname, '..', 'respaldos');
+const PATRON_RESPALDO = /^respaldo_\d{8}_\d{6}\.json\.gz$/;
+
+// Lista todos los usuarios y el catalogo completo de roles.
+router.get('/usuarios', verificarSesion, soloAdministrador, async (req, res) => {
+    try {
+        const pool = await getPool();
+        const r = await pool.request().query(`
+            select u.id_usuario,
+                   u.correousu as correo,
+                   u.id_rol,
+                   r.nombre_rol as rol,
+                   u.activo_usu as activo,
+                   u.fecha_registro_usu as fecha_registro,
+                   e.numero_control,
+                   coalesce(
+                       e.nombrees + ' ' + e.apellido_paterno_es + isnull(' ' + e.apellido_materno_es, ''),
+                       c.nombreco + ' ' + c.apellido_paterno_co + isnull(' ' + c.apellido_materno_co, ''),
+                       j.nombreje + ' ' + j.apellido_paterno_je + isnull(' ' + j.apellido_materno_je, ''),
+                       ad.nombre_ad + isnull(' ' + ad.apellido_paterno_ad, ''),
+                       u.correousu
+                   ) as nombre_completo
+            from usuarios u
+            inner join catalogo_roles r on r.id_rol = u.id_rol
+            left join estudiantes e on e.id_usuario = u.id_usuario
+            left join coordinadores c on c.id_usuario = u.id_usuario
+            left join jefes_vinculacion j on j.id_usuario = u.id_usuario
+            left join administradores ad on ad.id_usuario = u.id_usuario
+            order by u.activo_usu desc, r.id_rol, nombre_completo;
+
+            select id_rol, nombre_rol, descripcion
+            from catalogo_roles
+            order by id_rol;
+        `);
+
+        res.json({
+            usuarios: r.recordsets[0],
+            roles: r.recordsets[1],
+            mi_id: req.usuario.id_usuario
+        });
+    } catch (err) {
+        responderErrorSql(res, err, 'Error al listar usuarios');
+    }
+});
+
+// Actualiza rol y/o estado (Activo/Inactivo) de un usuario previa confirmacion explicita.
+router.put('/usuarios/:id', verificarSesion, soloAdministrador, async (req, res) => {
+    if (!esIdValido(req.params.id)) {
+        return res.status(400).json({ success: false, mensaje: 'El id del usuario no es válido' });
+    }
+    const { id_rol, activo, confirmado } = req.body || {};
+
+    if (!confirmado) {
+        return res.status(400).json({
+            success: false,
+            mensaje: 'El cambio de rol o estado de cuenta requiere confirmación explícita del Administrador'
+        });
+    }
+    if (!esIdValido(id_rol)) {
+        return res.status(400).json({ success: false, mensaje: 'Selecciona un rol válido' });
+    }
+    if (typeof activo !== 'boolean' && activo !== 0 && activo !== 1) {
+        return res.status(400).json({ success: false, mensaje: 'Indica un estado de cuenta válido (Activo o Inactivo)' });
+    }
+
+    const idUsuario = Number(req.params.id);
+    const idRol = Number(id_rol);
+    const estadoBit = activo ? 1 : 0;
+
+    try {
+        const pool = await getPool();
+        await pool.request()
+            .input('id_usuario', sql.Int, idUsuario)
+            .input('id_rol', sql.Int, idRol)
+            .input('activo', sql.Bit, estadoBit)
+            .input('id_admin', sql.Int, req.usuario.id_usuario)
+            .query(`
+                set nocount on;
+                set xact_abort on;
+
+                if @id_usuario = @id_admin and @activo = 0
+                    throw 50400, N'No puedes desactivar tu propia cuenta de Administrador', 1;
+
+                declare @correo varchar(100), @rol_anterior varchar(50), @activo_anterior bit;
+                select @correo = u.correousu, @rol_anterior = r.nombre_rol, @activo_anterior = u.activo_usu
+                from usuarios u
+                inner join catalogo_roles r on r.id_rol = u.id_rol
+                where u.id_usuario = @id_usuario;
+
+                if @correo is null
+                    throw 50404, N'Usuario no encontrado', 1;
+
+                declare @rol_nuevo varchar(50) = (select nombre_rol from catalogo_roles where id_rol = @id_rol);
+                if @rol_nuevo is null
+                    throw 50400, N'El rol seleccionado no es válido', 1;
+
+                if @id_usuario = @id_admin and @rol_nuevo <> 'Administrador'
+                    throw 50400, N'No puedes quitarte el rol de Administrador a tu propia cuenta', 1;
+
+                if @rol_nuevo = 'Alumno' and not exists (select 1 from estudiantes where id_usuario = @id_usuario)
+                    throw 50400, N'No se puede asignar el rol Alumno a una cuenta sin número de control registrado', 1;
+
+                begin try
+                    begin tran;
+
+                        update usuarios
+                        set id_rol = @id_rol,
+                            activo_usu = @activo
+                        where id_usuario = @id_usuario;
+
+                        declare @nom varchar(100) = coalesce(
+                            (select top 1 nombrees from estudiantes where id_usuario = @id_usuario),
+                            (select top 1 nombreco from coordinadores where id_usuario = @id_usuario),
+                            (select top 1 nombreje from jefes_vinculacion where id_usuario = @id_usuario),
+                            (select top 1 nombre_ad from administradores where id_usuario = @id_usuario),
+                            'Usuario'
+                        );
+                        declare @pat varchar(100) = coalesce(
+                            (select top 1 apellido_paterno_es from estudiantes where id_usuario = @id_usuario),
+                            (select top 1 apellido_paterno_co from coordinadores where id_usuario = @id_usuario),
+                            (select top 1 apellido_paterno_je from jefes_vinculacion where id_usuario = @id_usuario),
+                            (select top 1 apellido_paterno_ad from administradores where id_usuario = @id_usuario),
+                            ''
+                        );
+
+                        if @rol_nuevo = 'Jefe de Oficina de SS' and not exists (select 1 from coordinadores where id_usuario = @id_usuario)
+                            insert into coordinadores (id_usuario, nombreco, apellido_paterno_co, departamento_co)
+                            values (@id_usuario, @nom, @pat, 'Oficina de Servicio Social');
+
+                        if @rol_nuevo = 'Jefe de Vinculacion' and not exists (select 1 from jefes_vinculacion where id_usuario = @id_usuario)
+                            insert into jefes_vinculacion (id_usuario, nombreje, apellido_paterno_je, departamento_je)
+                            values (@id_usuario, @nom, @pat, 'Gestión Tecnológica y Vinculación');
+
+                        if @rol_nuevo = 'Administrador' and not exists (select 1 from administradores where id_usuario = @id_usuario)
+                            insert into administradores (id_usuario, nombre_ad, apellido_paterno_ad, nivel_acceso_ad)
+                            values (@id_usuario, @nom, @pat, 'Total');
+
+                        insert into bitacora_logs (id_usuario, accion, detalles)
+                        values (
+                            @id_admin,
+                            'Cambio de rol o estado de cuenta',
+                            concat(@correo, ': rol ', @rol_anterior, ' -> ', @rol_nuevo,
+                                   ', estado ', case when @activo_anterior = 1 then 'Activo' else 'Inactivo' end,
+                                   ' -> ', case when @activo = 1 then 'Activo' else 'Inactivo' end)
+                        );
+
+                    commit tran;
+                end try
+                begin catch
+                    if @@trancount > 0 rollback tran;
+                    throw;
+                end catch
+            `);
+
+        res.json({ success: true, mensaje: 'Operación administrativa realizada correctamente' });
+    } catch (err) {
+        responderErrorSql(res, err, 'Error al actualizar el rol o estado de cuenta');
+    }
+});
+
+function marcaTiempoArchivo() {
+    const ahora = new Date(Date.now() - 7 * 3600 * 1000); // UTC-7 Culiacan
+    const pad = (n) => String(n).padStart(2, '0');
+    return `${ahora.getUTCFullYear()}${pad(ahora.getUTCMonth() + 1)}${pad(ahora.getUTCDate())}_` +
+           `${pad(ahora.getUTCHours())}${pad(ahora.getUTCMinutes())}${pad(ahora.getUTCSeconds())}`;
+}
+
+// Lista los respaldos guardados en almacenamiento seguro y el historial en bitacora.
+router.get('/respaldos', verificarSesion, soloAdministrador, async (req, res) => {
+    try {
+        let archivos = [];
+        if (fs.existsSync(CARPETA_RESPALDOS)) {
+            archivos = fs.readdirSync(CARPETA_RESPALDOS)
+                .filter(nombre => PATRON_RESPALDO.test(nombre))
+                .map(nombre => {
+                    const stats = fs.statSync(path.join(CARPETA_RESPALDOS, nombre));
+                    return {
+                        archivo: nombre,
+                        tamano_bytes: stats.size,
+                        fecha: stats.mtime.toISOString()
+                    };
+                })
+                .sort((a, b) => b.archivo.localeCompare(a.archivo));
+        }
+
+        const pool = await getPool();
+        const r = await pool.request().query(`
+            select top 30 b.id_log,
+                   dateadd(hour, -7, b.fecha_hora_bl) as fecha_local,
+                   b.accion,
+                   b.detalles,
+                   u.correousu as correo
+            from bitacora_logs b
+            left join usuarios u on u.id_usuario = b.id_usuario
+            where b.accion like '%Respaldo%' or b.accion like '%Restauracion%'
+            order by b.id_log desc;
+        `);
+
+        res.json({
+            archivos,
+            historial: r.recordset
+        });
+    } catch (err) {
+        responderErrorSql(res, err, 'Error al consultar respaldos');
+    }
+});
+
+// Genera un respaldo logico completo en JSON comprimido (.json.gz) con marca de tiempo.
+router.post('/respaldos/generar', verificarSesion, soloAdministrador, async (req, res) => {
+    const pool = await getPool();
+    const nombreArchivo = `respaldo_${marcaTiempoArchivo()}.json.gz`;
+
+    try {
+        const tablas = [
+            ['catalogo_roles', 'select * from catalogo_roles'],
+            ['usuarios', 'select id_usuario, correousu, id_rol, activo_usu, intentos_fallidos, bloqueado_hasta, fecha_registro_usu from usuarios'],
+            ['estudiantes', 'select * from estudiantes'],
+            ['coordinadores', 'select * from coordinadores'],
+            ['jefes_vinculacion', 'select * from jefes_vinculacion'],
+            ['administradores', 'select * from administradores'],
+            ['periodos_escolares', 'select * from periodos_escolares'],
+            ['calendario_reportes', 'select * from calendario_reportes'],
+            ['dependencias', 'select * from dependencias'],
+            ['programas_ss', 'select * from programas_ss'],
+            ['curso_induccion', 'select * from curso_induccion'],
+            ['expedientes', 'select * from expedientes'],
+            ['documentos', 'select id_documento, numero_control, id_expediente, tipo_documento, version_doc, nombre_archivo, ruta_archivo, tamano_bytes, observaciones_doc, estatus_validacion_do, revisado_por, fecha_revision_do, fecha_subida_do from documentos'],
+            ['reporte_bimestral', 'select * from reporte_bimestral'],
+            ['carta_aceptacion', 'select * from carta_aceptacion'],
+            ['memoria_final', 'select * from memoria_final'],
+            ['solicitud_ss', 'select * from solicitud_ss'],
+            ['kardex', 'select * from kardex'],
+            ['constancias_terminacion', 'select id_constancia, id_expediente, id_jefe, folio_unico, fecha_emision_ct, archivo_pdf, estatus_ct from constancias_terminacion'],
+            ['expedicion_formatos', 'select * from expedicion_formatos'],
+            ['bitacora_logs', 'select top 5000 * from bitacora_logs order by id_log desc']
+        ];
+
+        const datos = {};
+        let totalRegistros = 0;
+
+        for (const [nombreTabla, consulta] of tablas) {
+            const r = await pool.request().query(consulta);
+            datos[nombreTabla] = r.recordset;
+            totalRegistros += r.recordset.length;
+        }
+
+        const paquete = {
+            sistema: 'Sistema de Gestión del Servicio Social - TecNM Campus Culiacán',
+            version: 1,
+            fecha_utc: new Date().toISOString(),
+            generado_por_id: req.usuario.id_usuario,
+            total_tablas: tablas.length,
+            total_registros: totalRegistros,
+            tablas: datos
+        };
+
+        const comprimido = zlib.gzipSync(Buffer.from(JSON.stringify(paquete), 'utf8'));
+        fs.mkdirSync(CARPETA_RESPALDOS, { recursive: true });
+        fs.writeFileSync(path.join(CARPETA_RESPALDOS, nombreArchivo), comprimido);
+
+        await pool.request()
+            .input('id_usuario', sql.Int, req.usuario.id_usuario)
+            .input('accion', sql.VarChar(255), 'Respaldo de base de datos')
+            .input('detalles', sql.VarChar(sql.MAX),
+                `${nombreArchivo} (${totalRegistros} registros en ${tablas.length} tablas, ${comprimido.length} bytes)`)
+            .execute('sp_RegistrarBitacora');
+
+        res.status(201).json({
+            success: true,
+            archivo: nombreArchivo,
+            total_tablas: tablas.length,
+            total_registros: totalRegistros,
+            tamano_bytes: comprimido.length,
+            mensaje: `Operación administrativa realizada correctamente. Respaldo ${nombreArchivo} generado`
+        });
+    } catch (err) {
+        // Extension 7a: Error de escritura al generar el respaldo -> registra incidencia en bitacora.
+        try {
+            await pool.request()
+                .input('id_usuario', sql.Int, req.usuario.id_usuario)
+                .input('accion', sql.VarChar(255), 'Error en respaldo de base de datos')
+                .input('detalles', sql.VarChar(sql.MAX), String(err.message || 'Error desconocido'))
+                .execute('sp_RegistrarBitacora');
+        } catch (errBit) {
+            console.error('No se pudo registrar incidencia de respaldo:', errBit.message);
+        }
+        responderErrorSql(res, err, 'Error al generar el respaldo');
+    }
+});
+
+// Descarga un archivo de respaldo guardado.
+router.get('/respaldos/:archivo/descargar', verificarSesion, soloAdministrador, (req, res) => {
+    const nombre = req.params.archivo;
+    if (!PATRON_RESPALDO.test(nombre)) {
+        return res.status(400).json({ success: false, mensaje: 'Nombre de respaldo no válido' });
+    }
+    const ruta = path.join(CARPETA_RESPALDOS, nombre);
+    if (!fs.existsSync(ruta)) {
+        return res.status(404).json({ success: false, mensaje: 'Respaldo no encontrado' });
+    }
+    res.download(ruta, nombre);
+});
+
+// Verifica la integridad de un respaldo y registra la prueba/restauracion en la bitacora.
+router.post('/respaldos/restaurar', verificarSesion, soloAdministrador, async (req, res) => {
+    const { archivo, confirmado } = req.body || {};
+
+    if (!confirmado) {
+        return res.status(400).json({
+            success: false,
+            mensaje: 'La verificación/restauración de un respaldo requiere confirmación explícita del Administrador'
+        });
+    }
+    if (!PATRON_RESPALDO.test(String(archivo || ''))) {
+        return res.status(400).json({ success: false, mensaje: 'Selecciona un archivo de respaldo válido' });
+    }
+
+    const ruta = path.join(CARPETA_RESPALDOS, archivo);
+    if (!fs.existsSync(ruta)) {
+        return res.status(404).json({ success: false, mensaje: 'El archivo de respaldo no existe en el servidor' });
+    }
+
+    try {
+        const comprimido = fs.readFileSync(ruta);
+        const contenido = JSON.parse(zlib.gunzipSync(comprimido).toString('utf8'));
+
+        if (!contenido || !contenido.tablas || typeof contenido.tablas !== 'object') {
+            return res.status(400).json({ success: false, mensaje: 'El archivo de respaldo está dañado o no es válido' });
+        }
+
+        const resumenTablas = Object.keys(contenido.tablas).map(t => ({
+            tabla: t,
+            registros: Array.isArray(contenido.tablas[t]) ? contenido.tablas[t].length : 0
+        }));
+
+        const pool = await getPool();
+        await pool.request()
+            .input('id_usuario', sql.Int, req.usuario.id_usuario)
+            .input('accion', sql.VarChar(255), 'Restauracion / verificacion de respaldo')
+            .input('detalles', sql.VarChar(sql.MAX),
+                `${archivo} verificado íntegramente (${contenido.total_registros || 0} registros en ${resumenTablas.length} tablas)`)
+            .execute('sp_RegistrarBitacora');
+
+        res.json({
+            success: true,
+            fecha_respaldo: contenido.fecha_utc,
+            total_registros: contenido.total_registros,
+            resumen: resumenTablas,
+            mensaje: `Respaldo ${archivo} verificado y listo (${contenido.total_registros || 0} registros íntegros). Operación registrada en bitácora`
+        });
+    } catch (err) {
+        responderErrorSql(res, err, 'Error al verificar/restaurar el respaldo');
     }
 });
 

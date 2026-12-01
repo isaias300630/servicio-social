@@ -1,0 +1,91 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Roles y Cuentas de Usuario | TecNM Campus Culiacán</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Montserrat:wght@400;500;600;700;800&family=Open+Sans:wght@400;600;700&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="css/estilos.css">
+    <link rel="stylesheet" href="css/jefe.css">
+    <link rel="stylesheet" href="css/admin.css">
+</head>
+<body>
+    <main class="pagina">
+        <header class="encabezado">
+            <div>
+                <p class="encabezado__rol">Administración de Roles y Cuentas (CU14)</p>
+                <h1 class="encabezado__nombre">Gestión de Roles y Estado de Cuentas</h1>
+                <p class="encabezado__periodo">Busca usuarios registrados para modificar su rol de acceso o activar/desactivar su cuenta con confirmación explícita.</p>
+            </div>
+            <nav class="barra barra--derecha">
+                <a href="admin.html" class="boton boton-outline">Volver al panel</a>
+                <a href="respaldos.html" class="boton boton-outline">Respaldos</a>
+                <a href="#" class="boton boton-gris" id="cerrarSesion">Cerrar sesión</a>
+            </nav>
+        </header>
+
+        <!-- Filtros de busqueda -->
+        <section class="tarjeta">
+            <div class="filtros">
+                <div class="campo" style="grid-column: span 2;">
+                    <label for="buscarUsuario">Buscar usuario</label>
+                    <input type="search" id="buscarUsuario" placeholder="Nombre, correo institucional o número de control...">
+                </div>
+                <div class="campo">
+                    <label for="filtroRol">Filtrar por rol</label>
+                    <select id="filtroRol">
+                        <option value="">Todos los roles</option>
+                    </select>
+                </div>
+                <div class="campo">
+                    <label for="filtroEstado">Estado de cuenta</label>
+                    <select id="filtroEstado">
+                        <option value="">Todos</option>
+                        <option value="1">Activos</option>
+                        <option value="0">Inactivos</option>
+                    </select>
+                </div>
+            </div>
+        </section>
+
+        <!-- Tabla de usuarios -->
+        <section class="tarjeta">
+            <div class="cabecera-seccion">
+                <h2 class="subtitulo" id="tituloConteo">Cuentas registradas</h2>
+            </div>
+
+            <div class="tabla-contenedor">
+                <table class="tabla-bitacora">
+                    <thead>
+                        <tr>
+                            <th>Usuario</th>
+                            <th>Correo / No. Control</th>
+                            <th>Rol asignado</th>
+                            <th>Estado</th>
+                            <th>Acción</th>
+                        </tr>
+                    </thead>
+                    <tbody id="cuerpoUsuarios">
+                        <tr><td colspan="5" class="vacio">Cargando cuentas de usuario...</td></tr>
+                    </tbody>
+                </table>
+            </div>
+        </section>
+    </main>
+
+    <footer class="footer-tecnm">
+        <div class="footer-tecnm__contenedor">
+            <div>
+                <strong>Instituto Tecnológico de Culiacán</strong> · Juan de Dios Bátiz 310 Pte., Col. Guadalupe, Culiacán, Sinaloa.
+            </div>
+            <div>
+                © 2026 Tecnológico Nacional de México
+            </div>
+        </div>
+    </footer>
+
+    <script src="js/usuarios-admin.js"></script>
+</body>
+</html>
