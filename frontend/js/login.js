@@ -35,9 +35,10 @@ document.getElementById('loginForm').addEventListener('submit', async (e) => {
         if (response.ok && data.success) {
             alert(`¡Bienvenido! ${data.mensaje} (${data.nombre})`);
 
-            // Token 
+            // Token y marca inicial de actividad
             localStorage.setItem('token', data.token);
             localStorage.setItem('usuario', JSON.stringify(data));
+            localStorage.setItem('ultima_actividad_ss', String(Date.now()));
 
             // Cada rol va a su pantalla.
             if (data.rol === 'Alumno') {

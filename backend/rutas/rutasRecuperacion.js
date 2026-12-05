@@ -260,6 +260,11 @@ router.post('/recuperar-contrasena/restablecer', async (req, res) => {
             .input('hash', sql.VarChar(255), nuevaCifrada)
             .execute('sp_CambiarContrasena');
 
+        // Desbloquea la cuenta si estaba bloqueada por intentos fallidos.
+        await pool.request()
+            .input('id_usuario', sql.Int, usuario.id_usuario)
+            .query('update usuarios set intentos_fallidos = 0, bloqueado_hasta = null where id_usuario = @id_usuario');
+
         await registrarBitacora(pool, usuario.id_usuario, ACCION_USADO, 'La contraseña se restableció con código de recuperación');
 
         res.json({ success: true, mensaje: 'Contraseña restablecida correctamente. Ya puedes iniciar sesión' });
