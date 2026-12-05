@@ -1,12 +1,17 @@
-// Rutas de acceso: login (con JWT) y alta de alumnos desde el formulario.
+// Rutas de acceso: login (con JWT, bloqueo tras 3 intentos fallidos e id de sesion), logout y alta desde Forms.
 const express = require('express');
+const crypto = require('crypto');
 const bcrypt = require('bcryptjs');
 const jwt = require('jsonwebtoken');
 const { sql, getPool } = require('../db');
+const verificarSesion = require('./verificarSesion');
 const { responderErrorSql } = require('../errores');
 const { esCorreoInstitucional, esTextoValido, esEnteroEnRango } = require('../validaciones');
 
 const router = express.Router();
+
+const MAX_INTENTOS_FALLIDOS = 3;
+const MINUTOS_BLOQUEO = 15;
 
 // Alta de alumno desde el formulario del curso de induccion.
 router.post('/webhook/forms', async (req, res) => {
@@ -17,7 +22,7 @@ router.post('/webhook/forms', async (req, res) => {
 
     const { nControl, nombre, apePaterno, apeMaterno, correo, carrera, semestre } = req.body;
 
-    // Datos obligatorios 
+    // Datos obligatorios
     if (!nControl || !esTextoValido(nombre, 100) || !esTextoValido(apePaterno, 100) || !esTextoValido(carrera, 100) || !correo) {
         return res.status(400).json({ success: false, mensaje: 'Faltan datos obligatorios' });
     }
@@ -41,7 +46,7 @@ router.post('/webhook/forms', async (req, res) => {
         // Contrasena por defecto, cifrada antes de guardarse.
         const contrasenaCifrada = await bcrypt.hash('12345', 10);
 
-        // Plan segun el anio del numero de control 
+        // Plan segun el anio del numero de control
         const anio = parseInt(numeroControl.replace(/^[A-Z]/, '').substring(0, 2));
         const planEstudios = anio >= 23 ? 'Plan Nuevo' : 'Plan Viejo';
 
@@ -65,17 +70,17 @@ router.post('/webhook/forms', async (req, res) => {
     }
 });
 
-// Login para todos los roles.
+// Login para todos los roles (CU02: bloqueo de 15 min tras 3 intentos fallidos y cierre por inactividad).
 router.post('/login', async (req, res) => {
-    const { correo_institucional, password } = req.body;
+    const { correo_institucional, password } = req.body || {};
 
     if (!correo_institucional || !password) {
-        return res.status(400).json({ success: false, mensaje: 'Faltan el correo o la contraseña' });
+        return res.status(400).json({ success: false, mensaje: 'Debe capturar usuario y contraseña' });
     }
 
     const correoLogin = String(correo_institucional).trim().toLowerCase();
     if (!esCorreoInstitucional(correoLogin)) {
-        return res.status(400).json({ success: false, mensaje: 'Usa tu correo institucional' });
+        return res.status(400).json({ success: false, mensaje: 'Usa tu correo institucional (@culiacan.tecnm.mx)' });
     }
 
     try {
@@ -86,20 +91,109 @@ router.post('/login', async (req, res) => {
 
         // No existe el correo o el usuario esta inactivo.
         if (resultado.recordset.length === 0) {
-            return res.status(401).json({ success: false, mensaje: 'Correo o contraseña incorrectos' });
+            return res.status(401).json({ success: false, mensaje: 'Usuario o contraseña incorrectos' });
         }
 
         const usuario = resultado.recordset[0];
 
-        // Comparamos la contrasena escrita contra la cifrada guardada.
-        const contrasenaCorrecta = await bcrypt.compare(String(password), usuario.contrausu);
-        if (!contrasenaCorrecta) {
-            return res.status(401).json({ success: false, mensaje: 'Correo o contraseña incorrectos' });
+        // 1. Revisa si la cuenta se encuentra bloqueada temporalmente (Extension 5b).
+        const estadoRes = await pool.request()
+            .input('id_usuario', sql.Int, usuario.id_usuario)
+            .query(`
+                select isnull(intentos_fallidos, 0) as intentos_fallidos,
+                       bloqueado_hasta,
+                       case when bloqueado_hasta is not null and bloqueado_hasta > getutcdate()
+                            then datediff(second, getutcdate(), bloqueado_hasta)
+                            else 0 end as segundos_restantes
+                from usuarios
+                where id_usuario = @id_usuario;
+            `);
+
+        const estado = estadoRes.recordset[0] || { intentos_fallidos: 0, segundos_restantes: 0 };
+
+        if (estado.segundos_restantes > 0) {
+            const minutosRestantes = Math.ceil(estado.segundos_restantes / 60);
+            return res.status(423).json({
+                success: false,
+                bloqueado: true,
+                minutos_restantes: minutosRestantes,
+                mensaje: `Cuenta bloqueada temporalmente por exceder el número de intentos permitidos. Intenta de nuevo en ${minutosRestantes} minuto(s)`
+            });
         }
 
-        // Token de sesion (dura 8 horas).
+        // 2. Comparamos la contrasena escrita contra la cifrada guardada.
+        const contrasenaCorrecta = await bcrypt.compare(String(password), usuario.contrausu);
+        if (!contrasenaCorrecta) {
+            const nuevosIntentos = estado.intentos_fallidos + 1;
+
+            if (nuevosIntentos >= MAX_INTENTOS_FALLIDOS) {
+                // Bloquea la cuenta por 15 minutos y registra en la bitacora.
+                await pool.request()
+                    .input('id_usuario', sql.Int, usuario.id_usuario)
+                    .input('minutos', sql.Int, MINUTOS_BLOQUEO)
+                    .query(`
+                        update usuarios
+                        set intentos_fallidos = 0,
+                            bloqueado_hasta = dateadd(minute, @minutos, getutcdate())
+                        where id_usuario = @id_usuario;
+
+                        insert into bitacora_logs (id_usuario, accion, detalles)
+                        values (@id_usuario, 'Cuenta bloqueada',
+                                'Bloqueo temporal de 15 minutos tras 3 intentos fallidos consecutivos');
+                    `);
+
+                return res.status(423).json({
+                    success: false,
+                    bloqueado: true,
+                    minutos_restantes: MINUTOS_BLOQUEO,
+                    mensaje: 'Cuenta bloqueada temporalmente por exceder el número de intentos permitidos'
+                });
+            }
+
+            // Incrementa contador de intentos fallidos y anota en bitacora.
+            await pool.request()
+                .input('id_usuario', sql.Int, usuario.id_usuario)
+                .input('intentos', sql.Int, nuevosIntentos)
+                .query(`
+                    update usuarios
+                    set intentos_fallidos = @intentos,
+                        bloqueado_hasta = null
+                    where id_usuario = @id_usuario;
+
+                    insert into bitacora_logs (id_usuario, accion, detalles)
+                    values (@id_usuario, 'Intento fallido',
+                            concat('Intento fallido #', @intentos, ' de 3'));
+                `);
+
+            const restantes = MAX_INTENTOS_FALLIDOS - nuevosIntentos;
+            return res.status(401).json({
+                success: false,
+                intentos_restantes: restantes,
+                mensaje: `Usuario o contraseña incorrectos. Te quedan ${restantes} intento(s) antes del bloqueo temporal`
+            });
+        }
+
+        // 3. Credenciales validas: limpia intentos fallidos y bloqueo previo.
+        await pool.request()
+            .input('id_usuario', sql.Int, usuario.id_usuario)
+            .query(`
+                update usuarios
+                set intentos_fallidos = 0,
+                    bloqueado_hasta = null
+                where id_usuario = @id_usuario;
+            `);
+
+        // Identificador unico de sesion (RNF-02) y token JWT (expira en 8h maximo, y en 15 min de inactividad).
+        const jti = crypto.randomUUID();
+        verificarSesion.registrarSesion(jti);
+
         const token = jwt.sign(
-            { id_usuario: usuario.id_usuario, rol: usuario.rol, numero_control: usuario.numero_control },
+            {
+                id_usuario: usuario.id_usuario,
+                rol: usuario.rol,
+                numero_control: usuario.numero_control,
+                jti
+            },
             process.env.CLAVE_SECRETA,
             { expiresIn: '8h' }
         );
@@ -118,14 +212,39 @@ router.post('/login', async (req, res) => {
         res.json({
             success: true,
             mensaje: 'Inicio de sesión exitoso',
-            token: token,
+            token,
             nombre: usuario.nombre_completo,
             rol: usuario.rol,
-            numero_control: usuario.numero_control || 'N/A'
+            numero_control: usuario.numero_control || 'N/A',
+            inactividad_minutos: verificarSesion.MINUTOS_INACTIVIDAD
         });
     } catch (err) {
         responderErrorSql(res, err, 'Error en el login');
     }
+});
+
+// Cierre de sesion explicito o por inactividad (invalida el jti en el servidor y registra en bitacora).
+router.post('/logout', verificarSesion, async (req, res) => {
+    const motivo = req.body && req.body.motivo === 'inactividad'
+        ? 'Cierre de sesion por inactividad'
+        : 'Cierre de sesion';
+
+    if (req.usuario && req.usuario.jti) {
+        verificarSesion.cerrarSesion(req.usuario.jti);
+    }
+
+    try {
+        const pool = await getPool();
+        await pool.request()
+            .input('id_usuario', sql.Int, req.usuario.id_usuario)
+            .input('accion', sql.VarChar(255), motivo)
+            .input('detalles', sql.VarChar(sql.MAX), 'Sesión cerrada (' + req.usuario.rol + ')')
+            .execute('sp_RegistrarBitacora');
+    } catch (err) {
+        console.error('No se pudo registrar el cierre de sesion:', err.message);
+    }
+
+    res.json({ success: true, mensaje: 'Sesión cerrada correctamente' });
 });
 
 module.exports = router;
