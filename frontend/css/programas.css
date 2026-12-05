@@ -315,6 +315,75 @@
 .estatus-aprobado  { background-color: var(--exito-bg); color: var(--exito); }
 .estatus-rechazado { background-color: var(--peligro-bg); color: var(--peligro); }
 
+/* ==========================================================================
+   CU05: CARGA MASIVA Y VISTA PREVIA DEL BANCO DE PROPUESTAS
+   ========================================================================== */
+.descripcion-seccion {
+    font-size: 1.4rem;
+    color: var(--texto-secundario);
+    margin: 0 0 1.8rem;
+    line-height: 1.5;
+}
+
+.boton:disabled {
+    opacity: 0.55;
+    cursor: not-allowed;
+    transform: none;
+}
+
+.vista-previa {
+    margin-top: 2.2rem;
+    padding-top: 2rem;
+    border-top: 2px solid var(--tecnm-azul-suave);
+}
+
+.resumen-previa {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 1rem;
+    align-items: center;
+    margin-bottom: 1.6rem;
+}
+
+.resumen-chip {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.5rem;
+    padding: 0.5rem 1.2rem;
+    border-radius: 2rem;
+    font-size: 1.3rem;
+    font-weight: 700;
+    background-color: var(--tecnm-azul-suave);
+    color: var(--tecnm-azul);
+}
+
+.resumen-chip--valida    { background-color: var(--exito-bg); color: var(--exito); }
+.resumen-chip--duplicada { background-color: var(--advertencia-bg); color: var(--advertencia); }
+.resumen-chip--error     { background-color: var(--peligro-bg); color: var(--peligro); }
+
+.tabla-previa td:last-child {
+    white-space: normal;
+    min-width: 22rem;
+}
+
+.detalle-error {
+    color: var(--peligro);
+    font-size: 1.3rem;
+    font-weight: 600;
+}
+
+.detalle-advertencia {
+    color: var(--advertencia);
+    font-size: 1.3rem;
+    font-weight: 600;
+}
+
+.detalle-ok {
+    color: var(--exito);
+    font-size: 1.3rem;
+    font-weight: 600;
+}
+
 @media (max-width: 650px) {
     .encabezado {
         padding: 2rem;

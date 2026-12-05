@@ -117,7 +117,10 @@ Entra a: **http://localhost:3000/index.html**
 | Método y ruta | Rol | Descripción |
 |---|---|---|
 | `GET /api/programas` | Autenticado | Lista los programas registrados con su dependencia, periodo y cupo disponible. |
-| `POST /api/programas` | Jefe Oficina / Vinculación | Registra un programa en el Banco de Propuestas (CU05). |
+| `GET /api/programas/banco/plantilla` | Jefe Oficina / Vinculación | Descarga la plantilla CSV UTF-8 con las columnas esperadas para el Banco de Propuestas (CU05). |
+| `POST /api/programas/banco/vista-previa` | Jefe Oficina / Vinculación | Analiza un archivo `.csv`, valida campos/rangos y detecta duplicados (en archivo y BD) devolviendo la vista previa sin guardar (CU05). |
+| `POST /api/programas/banco/publicar` | Jefe Oficina / Vinculación | Publica en una sola transacción las propuestas confirmadas del banco con estatus `aprobado`, crea dependencias faltantes y registra en bitácora (CU05). |
+| `POST /api/programas` | Jefe Oficina / Vinculación | Registra un programa individual en el Banco de Propuestas (CU05). |
 | `PUT /api/programas/:id` | Jefe Oficina / Vinculación | Actualiza un programa o cambia su estatus (`aprobado` / `rechazado` con motivo obligatorio). |
 | `DELETE /api/programas/:id` | Jefe Oficina / Vinculación | Elimina un programa si no tiene expedientes ni solicitudes ligadas. |
 | `GET /api/alumno/propuestas` | Alumno | Consulta los datos del alumno y el estado/historial de sus propuestas propias (`# de folio`, `status`, `# de control`, etc.). |
