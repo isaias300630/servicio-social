@@ -29,6 +29,25 @@
 
 .estatus-sin-entrega { background-color: #e74c3c; color: #fff; }
 
+.tabla td:last-child {
+    white-space: normal;
+    min-width: 24rem;
+}
+
+.lista-faltantes {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 0.45rem;
+}
+
+.lista-faltantes li {
+    font-size: 1.3rem;
+    line-height: 1.4;
+}
+
 /* Al imprimir: hoja blanca, texto negro, sin filtros ni botones */
 @media print {
     @page {

@@ -3,7 +3,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Alumnos sin reporte bimestral</title>
+    <title>Alumnos con documentos incompletos | TecNM Campus Culiacán</title>
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin="">
     <link href="https://fonts.googleapis.com/css2?family=Open+Sans:wght@300..800&display=swap" rel="stylesheet">
@@ -17,7 +17,7 @@
         <header class="encabezado sin-imprimir">
             <div>
                 <p class="encabezado__rol" id="etiquetaRol">Servicio Social</p>
-                <h1 class="encabezado__nombre">Alumnos sin reporte bimestral</h1>
+                <h1 class="encabezado__nombre">Alumnos con documentos incompletos</h1>
             </div>
             <nav class="barra barra--derecha">
                 <a href="jefe.html" class="boton" id="volverPanel">Volver al panel</a>
@@ -34,12 +34,17 @@
                         <select id="periodo" required></select>
                     </div>
                     <div class="campo">
-                        <label for="bimestre">Bimestre</label>
-                        <select id="bimestre" required>
-                            <option value="">Selecciona...</option>
-                            <option value="1">Bimestre 1</option>
-                            <option value="2">Bimestre 2</option>
-                            <option value="3">Bimestre 3</option>
+                        <label for="tipoDocumento">Tipo de documento</label>
+                        <select id="tipoDocumento">
+                            <option value="todos">Todos los documentos obligatorios</option>
+                            <option value="solicitud">Solicitud de Servicio Social</option>
+                            <option value="carta_aceptacion">Carta de Aceptación</option>
+                            <option value="kardex">Kárdex (solo Plan Anterior)</option>
+                            <option value="reporte_bimestral_1">Reporte Bimestral 1</option>
+                            <option value="reporte_bimestral_2">Reporte Bimestral 2</option>
+                            <option value="reporte_bimestral_3">Reporte Bimestral 3</option>
+                            <option value="memoria_final">Memoria Final</option>
+                            <option value="carta_terminacion">Carta de Terminación</option>
                         </select>
                     </div>
                     <div class="campo">
@@ -56,7 +61,7 @@
         <!-- Resultado -->
         <section class="tarjeta" id="resultado" hidden>
             <div class="reporte__titulo">
-                <h2 class="subtitulo">Alumnos sin reporte bimestral</h2>
+                <h2 class="subtitulo">Reporte de alumnos con documentos incompletos</h2>
                 <p id="datosReporte"></p>
             </div>
 
@@ -70,10 +75,10 @@
                         <tr>
                             <th>No. control</th>
                             <th>Alumno</th>
-                            <th>Carrera</th>
-                            <th>Sem.</th>
+                            <th>Carrera / Plan</th>
                             <th>Programa</th>
-                            <th>Estatus del reporte</th>
+                            <th>Avance</th>
+                            <th>Documentos pendientes o incompletos</th>
                         </tr>
                     </thead>
                     <tbody id="cuerpoTabla"></tbody>
@@ -84,6 +89,7 @@
 
             <div class="barra sin-imprimir" id="barraImprimir">
                 <button class="boton" type="button" id="btnImprimir">Imprimir / guardar como PDF</button>
+                <button class="boton boton-outline" type="button" id="btnDescargarCsv">Descargar CSV</button>
             </div>
         </section>
     </main>
