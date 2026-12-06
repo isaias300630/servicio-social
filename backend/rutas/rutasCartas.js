@@ -152,6 +152,7 @@ router.post('/cartas/generar', verificarSesion, soloJefes, async (req, res) => {
                 select x.id_expediente,
                        e.numero_control,
                        e.nombrees + ' ' + e.apellido_paterno_es + isnull(' ' + e.apellido_materno_es, '') as alumno,
+                       e.apellido_paterno_es + isnull(' ' + e.apellido_materno_es, '') + ' ' + e.nombrees as alumno_apellidos_primero,
                        u.correousu as correo,
                        e.carrera,
                        e.semestre,
@@ -160,17 +161,26 @@ router.post('/cartas/generar', verificarSesion, soloJefes, async (req, res) => {
                        e.domicilio_es as domicilio,
                        e.direccion_es as direccion,
                        p.nombre_programa,
+                       p.tipo_pro,
+                       p.plan_educativo_pro,
                        p.area_departamento,
                        p.nombre_responsable,
                        p.puesto_responsable,
                        p.actividades_realizar,
+                       p.objetivo,
                        p.horario_perfil,
                        p.horas_requeridas,
                        x.horas_acumuladas,
+                       x.fechainicio_ex,
+                       x.fechafin_ex,
                        d.nombre_empresa_de as institucion,
+                       d.origen_capital_de as origen_capital,
+                       d.direccion_de as domicilio_dependencia,
                        d.nombre_titular_de as nombre_titular,
                        d.puesto_titular_de as puesto_titular,
-                       pe.nombre_periodo as periodo
+                       pe.nombre_periodo as periodo,
+                       pe.fecha_inicio_pe,
+                       pe.fecha_fin_pe
                 from expedientes x
                 inner join estudiantes e on e.numero_control = x.numero_control
                 inner join usuarios u on u.id_usuario = e.id_usuario
@@ -185,7 +195,29 @@ router.post('/cartas/generar', verificarSesion, soloJefes, async (req, res) => {
                     (select nombreje + ' ' + apellido_paterno_je + isnull(' ' + apellido_materno_je, '') from jefes_vinculacion where id_usuario = @id_usuario),
                     'Oficina de Servicio Social'
                 ) as emisor,
-                (select top 1 id_coordinador from coordinadores where id_usuario = @id_usuario) as id_coordinador;
+                (select top 1 id_coordinador from coordinadores where id_usuario = @id_usuario) as id_coordinador,
+                (select top 1 jv.nombreje + ' ' + jv.apellido_paterno_je + isnull(' ' + jv.apellido_materno_je, '')
+                 from jefes_vinculacion jv
+                 inner join usuarios uj on uj.id_usuario = jv.id_usuario
+                 where uj.activo_usu = 1
+                 order by jv.id_jefe asc) as jefe_vinculacion,
+                (select top 1 co.nombreco + ' ' + co.apellido_paterno_co + isnull(' ' + co.apellido_materno_co, '')
+                 from coordinadores co
+                 inner join usuarios uc on uc.id_usuario = co.id_usuario
+                 where uc.activo_usu = 1
+                 order by co.id_coordinador asc) as jefe_oficina;
+
+                select cr.numero_bimestre, cr.fecha_inicio_cr, cr.fecha_limite_cr
+                from expedientes x
+                inner join calendario_reportes cr on cr.id_periodo = x.id_periodo
+                where x.id_expediente = @id_expediente
+                order by cr.numero_bimestre asc;
+
+                select count(*) as entregados
+                from documentos
+                where id_expediente = @id_expediente
+                  and tipo_documento in ('reporte_bimestral_1', 'reporte_bimestral_2', 'reporte_bimestral_3')
+                  and estatus_validacion_do = 'aceptado';
             `);
 
         const datos = r.recordsets[0][0];
@@ -197,7 +229,21 @@ router.post('/cartas/generar', verificarSesion, soloJefes, async (req, res) => {
         }
 
         const emisorInfo = r.recordsets[1][0] || {};
-        const bufferDocx = generarFormatoDocx(tipo_formato, datos, emisorInfo.emisor);
+        const calendario = r.recordsets[2] || [];
+        const entregados = Number((r.recordsets[3][0] && r.recordsets[3][0].entregados) || 0);
+        const bimestreSugerido = Math.min(entregados + 1, 3);
+        const ventanaBimestre = calendario.find(c => Number(c.numero_bimestre) === bimestreSugerido) || calendario[0] || null;
+
+        const datosCompletos = {
+            ...datos,
+            jefe_vinculacion: emisorInfo.jefe_vinculacion || 'RAUL ALFONSO AYON FELIX',
+            jefe_oficina: emisorInfo.jefe_oficina || 'ISAAC SALVADOR GARCIA CASTILLO',
+            numero_reporte: bimestreSugerido,
+            bimestre_inicio: ventanaBimestre ? ventanaBimestre.fecha_inicio_cr : null,
+            bimestre_fin: ventanaBimestre ? ventanaBimestre.fecha_limite_cr : null
+        };
+
+        const bufferDocx = generarFormatoDocx(tipo_formato, datosCompletos, emisorInfo.emisor);
         const nombreFormato = FORMATOS_OFICIALES[tipo_formato];
 
         // Registra cada expedicion en expedicion_formatos y en bitacora_logs.
