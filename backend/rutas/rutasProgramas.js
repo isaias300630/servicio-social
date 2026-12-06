@@ -659,13 +659,35 @@ router.post('/programas', verificarSesion, soloJefeOficina, async (req, res) => 
 
     try {
         const pool = await getPool();
+
+        // Extension 5b (CU07): evita registrar una propuesta duplicada en el mismo periodo y dependencia.
+        if (datos.idPeriodo) {
+            const dup = await pool.request()
+                .input('nombre', sql.VarChar(150), datos.nombre)
+                .input('id_periodo', sql.Int, datos.idPeriodo)
+                .input('id_dependencia', sql.Int, datos.idDependencia)
+                .query(`
+                    select top 1 id_programa
+                    from programas_ss
+                    where lower(ltrim(rtrim(nombre_programa))) = lower(ltrim(rtrim(@nombre)))
+                      and id_periodo = @id_periodo
+                      and ((@id_dependencia is null and id_dependencia is null) or id_dependencia = @id_dependencia);
+                `);
+            if (dup.recordset.length > 0) {
+                return res.status(409).json({
+                    success: false,
+                    mensaje: 'La propuesta ya existe en el banco para ese periodo'
+                });
+            }
+        }
+
         const resultado = await agregarCampos(pool.request(), datos)
             .input('id_usuario', sql.Int, req.usuario.id_usuario)
             .execute('sp_CrearPrograma');
 
         res.status(201).json({
             success: true,
-            mensaje: 'Programa creado',
+            mensaje: 'Banco de propuestas publicado correctamente',
             id_programa: resultado.recordset[0].id_programa
         });
     } catch (err) {

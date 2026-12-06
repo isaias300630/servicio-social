@@ -95,8 +95,9 @@ Entra a: **http://localhost:3000/index.html**
 ### 1. Acceso, Inducción y Cuenta (`rutasAcceso.js`, `rutasCuenta.js`, `rutasRecuperacion.js`)
 | Método y ruta | Rol | Descripción |
 |---|---|---|
-| `POST /api/login` | Público | Inicia sesión con correo `@culiacan.tecnm.mx`, emite token JWT (8 h) y registra en bitácora (CU02). |
-| `POST /api/webhook/forms` | Webhook | Registra automáticamente al alumno desde el formulario del curso de inducción asignando su plan por número de control (PRE-CU01 / CU01). |
+| `POST /api/login` | Público | Inicia sesión con correo `@culiacan.tecnm.mx`, bloquea 15 min tras 3 intentos fallidos, emite token JWT (inactividad 15 min) y registra en bitácora (CU03). |
+| `POST /api/registro-alumno` | Público | Autorregistro público de alumno (FORMS) con asignación de plan, contraseña predeterminada segura (`TecNM<Control>`) y acceso inmediato (CU02). |
+| `POST /api/webhook/forms` | Webhook | Registra automáticamente al alumno desde un formulario externo asignando su plan por número de control (CU02). |
 | `POST /api/cambiar-contrasena` | Autenticado | Actualiza la contraseña verificando la actual y la política de seguridad: 10–64 caracteres, 1 mayúscula y 1 número (CU04). |
 | `POST /api/recuperar-contrasena/solicitar` | Público | Genera un código de 6 dígitos (vigencia 15 min, guardado con HMAC-SHA256 en Azure SQL) y lo envía por correo. |
 | `POST /api/recuperar-contrasena/verificar` | Público | Verifica que el código de 6 dígitos sea correcto y tenga intentos disponibles (máx. 5 intentos). |
@@ -107,7 +108,7 @@ Entra a: **http://localhost:3000/index.html**
 |---|---|---|
 | `GET /api/admin/resumen` | Administrador | Totales de usuarios activos, alumnos, personal, programas, documentos pendientes y movimientos del día. |
 | `GET /api/admin/roles` | Administrador | Catálogo de roles asignables al personal. |
-| `POST /api/admin/crear-usuario` | Administrador | Registra Jefes de Oficina de SS, Jefes de Vinculación o Administradores (CU01). |
+| `POST /api/admin/crear-usuario` | Administrador | Registra Jefes de Oficina de SS, Jefes de Vinculación o Administradores validando correo institucional, número de empleado único y política de contraseña (CU01). |
 | `GET /api/admin/bitacora` | Administrador | Consulta paginada y filtrada por fechas, acción, rol y texto de `bitacora_logs` (RNF-09). |
 | `GET /api/admin/periodos` | Administrador | Lista los periodos escolares con las fechas calculadas de sus 3 reportes bimestrales (CU13). |
 | `POST /api/admin/periodos` | Administrador | Registra un periodo escolar, verifica que solo haya un periodo `Activo` (con confirmación) y calcula los 3 bimestres (CU13). |
@@ -143,7 +144,7 @@ Entra a: **http://localhost:3000/index.html**
 |---|---|---|
 | `GET /api/validacion/pendientes` | Jefe Oficina / Vinculación | Lista los documentos PDF de alumnos en estatus `pendiente` (CU11). |
 | `GET /api/validacion/documentos/:id` | Jefe Oficina / Vinculación | Abre el archivo PDF del alumno para revisión. |
-| `PUT /api/validacion/documentos/:id` | Jefe Oficina / Vinculación | Acepta (registrando porcentaje de créditos en caso de kárdex) o rechaza con comentario obligatorio (CU11). |
+| `PUT /api/validacion/documentos/:id` | Jefe Oficina / Vinculación | Acepta (registrando % de créditos en kárdex o sumando `horas_reportadas` en reportes bimestrales a `expedientes.horas_acumuladas`) o rechaza con comentario obligatorio (CU13). |
 | `GET /api/reportes/carreras` | Jefe Oficina / Vinculación | Lista las carreras registradas para filtrar el reporte bimestral. |
 | `GET /api/reportes/documentos-incompletos` | Jefe Oficina / Vinculación | Cruza alumnos activos contra todos los documentos obligatorios del expediente (filtrable por periodo, carrera y tipo de documento) con exportación CSV e impresión PDF (CU14). |
 | `GET /api/reportes/sin-reporte-bimestral` | Jefe Oficina / Vinculación | Cruza alumnos activos contra entregas del bimestre (1, 2 o 3) y devuelve resumen y lista de omisos imprimible en PDF. |
