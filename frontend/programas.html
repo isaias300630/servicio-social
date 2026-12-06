@@ -27,6 +27,70 @@
             </nav>
         </header>
 
+        <!-- CU05: Carga masiva del Banco de Propuestas por archivo CSV -->
+        <section class="tarjeta" id="seccionBancoArchivo">
+            <div class="cabecera-seccion">
+                <h2 class="subtitulo">Subir Banco de Propuestas (archivo CSV)</h2>
+                <span class="nota-obligatorio">Vista previa y validación antes de publicar</span>
+            </div>
+
+            <p class="descripcion-seccion">
+                Carga un archivo <strong>.csv</strong> (exportado desde Excel como <em>CSV UTF-8</em>) con las columnas obligatorias:
+                <code>nombre</code>, <code>empresa</code>, <code>actividades</code>, <code>horas</code> y <code>cupo</code>.
+                Revisa la vista previa antes de confirmar para publicarlo en el catálogo disponible para los alumnos.
+            </p>
+
+            <div class="rejilla">
+                <div class="campo">
+                    <label for="periodoBanco">Periodo escolar</label>
+                    <select id="periodoBanco">
+                        <option value="">Usar periodo escolar activo</option>
+                    </select>
+                </div>
+                <div class="campo">
+                    <label for="archivoBanco">Archivo del banco (.csv, máx. 5 MB)</label>
+                    <input type="file" id="archivoBanco" accept=".csv,text/csv">
+                </div>
+            </div>
+
+            <div class="acciones-formulario">
+                <button type="button" class="boton" id="btnVistaPrevia">Generar vista previa</button>
+                <button type="button" class="boton boton-outline" id="btnDescargarPlantilla">Descargar plantilla CSV</button>
+            </div>
+
+            <div id="contenedorVistaPrevia" class="vista-previa" hidden>
+                <div class="cabecera-seccion">
+                    <h3 class="subtitulo">Vista previa antes de publicar</h3>
+                    <span class="nota-obligatorio" id="infoPeriodoPrevia"></span>
+                </div>
+
+                <div class="resumen-previa" id="resumenVistaPrevia"></div>
+
+                <div class="tabla-contenedor">
+                    <table class="tabla tabla-previa">
+                        <thead>
+                            <tr>
+                                <th>Fila</th>
+                                <th>Nombre</th>
+                                <th>Empresa</th>
+                                <th>Horas</th>
+                                <th>Cupo</th>
+                                <th>Plan</th>
+                                <th>Estado</th>
+                                <th>Detalle / Observaciones</th>
+                            </tr>
+                        </thead>
+                        <tbody id="cuerpoVistaPrevia"></tbody>
+                    </table>
+                </div>
+
+                <div class="acciones-formulario" style="margin-top: 1.8rem;">
+                    <button type="button" class="boton" id="btnPublicarBanco" disabled>Confirmar y publicar en el Banco</button>
+                    <button type="button" class="boton boton-gris" id="btnCancelarVistaPrevia">Cancelar vista previa</button>
+                </div>
+            </div>
+        </section>
+
         <!-- Formulario para crear o editar -->
         <section class="tarjeta" id="formulario">
             <div class="cabecera-seccion">

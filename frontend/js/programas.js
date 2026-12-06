@@ -7,6 +7,7 @@ if (!token || (usuario.rol !== 'Jefe de Oficina de SS' && usuario.rol !== 'Jefe 
 
 
 let programas = [];
+let vistaPreviaActual = null;
 
 function cabeceras() {
     return { 'Content-Type': 'application/json', 'Authorization': 'Bearer ' + token };
@@ -53,14 +54,35 @@ async function cargarCatalogos() {
         const periodos = await resPer.json();
 
         const selDep = document.getElementById('dependencia');
+        const depPrevia = selDep.value;
+        selDep.innerHTML = '<option value="">— Sin dependencia —</option>';
         dependencias.forEach(d => {
             selDep.innerHTML += `<option value="${d.id_dependencia}">${escapar(d.nombre_empresa_de)}</option>`;
         });
+        if (depPrevia) selDep.value = depPrevia;
 
         const selPer = document.getElementById('periodo');
+        const perPrevio = selPer.value;
+        selPer.innerHTML = '<option value="">— Sin periodo —</option>';
+
+        const selPerBanco = document.getElementById('periodoBanco');
+        const perBancoPrevio = selPerBanco ? selPerBanco.value : '';
+        if (selPerBanco) selPerBanco.innerHTML = '<option value="">Usar periodo escolar activo</option>';
+
+        let idPeriodoActivo = '';
         periodos.forEach(p => {
-            selPer.innerHTML += `<option value="${p.id_periodo}">${escapar(p.nombre_periodo)}</option>`;
+            const etiqueta = p.estatus_activo_pe ? `${p.nombre_periodo} (Activo)` : p.nombre_periodo;
+            selPer.innerHTML += `<option value="${p.id_periodo}">${escapar(etiqueta)}</option>`;
+            if (selPerBanco) {
+                selPerBanco.innerHTML += `<option value="${p.id_periodo}">${escapar(etiqueta)}</option>`;
+            }
+            if (p.estatus_activo_pe && !idPeriodoActivo) idPeriodoActivo = String(p.id_periodo);
         });
+
+        if (perPrevio) selPer.value = perPrevio;
+        if (selPerBanco) {
+            selPerBanco.value = perBancoPrevio || idPeriodoActivo;
+        }
     } catch (error) {
         console.error('Error al cargar catálogos:', error);
     }
@@ -250,6 +272,215 @@ function limpiarFormulario() {
     document.getElementById('tituloFormulario').textContent = 'Nuevo programa';
     document.getElementById('botonCancelar').style.display = 'none';
 }
+
+// ---------------------------------------------------------------------
+// CU05: Carga masiva y vista previa del Banco de Propuestas (CSV)
+// ---------------------------------------------------------------------
+
+function limpiarVistaPrevia() {
+    vistaPreviaActual = null;
+    const contenedor = document.getElementById('contenedorVistaPrevia');
+    if (contenedor) contenedor.hidden = true;
+    const cuerpo = document.getElementById('cuerpoVistaPrevia');
+    if (cuerpo) cuerpo.innerHTML = '';
+    const resumen = document.getElementById('resumenVistaPrevia');
+    if (resumen) resumen.innerHTML = '';
+    const archivo = document.getElementById('archivoBanco');
+    if (archivo) archivo.value = '';
+    const btnPublicar = document.getElementById('btnPublicarBanco');
+    if (btnPublicar) {
+        btnPublicar.disabled = true;
+        btnPublicar.textContent = 'Confirmar y publicar en el Banco';
+    }
+}
+
+function pintarVistaPrevia(respuestaDatos) {
+    const { periodo, resumen, filas } = respuestaDatos;
+    const validas = filas.filter(f => f.estado === 'valida').map(f => f.datos);
+
+    vistaPreviaActual = {
+        id_periodo: periodo.id_periodo,
+        nombre_periodo: periodo.nombre_periodo,
+        resumen,
+        propuestas: validas
+    };
+
+    document.getElementById('infoPeriodoPrevia').textContent = `Periodo destino: ${periodo.nombre_periodo}`;
+
+    document.getElementById('resumenVistaPrevia').innerHTML = `
+        <span class="resumen-chip">Total filas: ${Number(resumen.total)}</span>
+        <span class="resumen-chip resumen-chip--valida">Válidas: ${Number(resumen.validas)}</span>
+        <span class="resumen-chip resumen-chip--duplicada">Duplicadas: ${Number(resumen.duplicadas)}</span>
+        <span class="resumen-chip resumen-chip--error">Con errores: ${Number(resumen.con_errores)}</span>
+    `;
+
+    const cuerpo = document.getElementById('cuerpoVistaPrevia');
+    cuerpo.innerHTML = filas.map(f => {
+        let claseEstado = 'estatus-aprobado';
+        let textoEstado = 'Válida';
+        let claseDetalle = 'detalle-ok';
+        let textoDetalle = 'Lista para publicar en el banco';
+
+        if (f.estado === 'error') {
+            claseEstado = 'estatus-rechazado';
+            textoEstado = 'Error';
+            claseDetalle = 'detalle-error';
+            textoDetalle = f.errores.join('; ');
+        } else if (f.estado === 'duplicada') {
+            claseEstado = 'estatus-pendiente';
+            textoEstado = 'Duplicada';
+            claseDetalle = 'detalle-advertencia';
+            textoDetalle = f.errores.join('; ');
+        }
+
+        return `
+            <tr>
+                <td>#${Number(f.fila)}</td>
+                <td>${escapar(f.datos.nombre || '—')}</td>
+                <td>${escapar(f.datos.empresa || '—')}</td>
+                <td>${escapar(f.datos.horas)}</td>
+                <td>${escapar(f.datos.cupo)}</td>
+                <td>${escapar(f.datos.plan || '—')}</td>
+                <td><span class="estatus ${claseEstado}">${textoEstado}</span></td>
+                <td><span class="${claseDetalle}">${escapar(textoDetalle)}</span></td>
+            </tr>
+        `;
+    }).join('');
+
+    const btnPublicar = document.getElementById('btnPublicarBanco');
+    if (validas.length > 0) {
+        btnPublicar.disabled = false;
+        btnPublicar.textContent = `Confirmar y publicar ${validas.length} propuesta(s) en el Banco`;
+    } else {
+        btnPublicar.disabled = true;
+        btnPublicar.textContent = 'No hay propuestas válidas para publicar';
+    }
+
+    const contenedor = document.getElementById('contenedorVistaPrevia');
+    contenedor.hidden = false;
+    contenedor.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+}
+
+document.getElementById('btnDescargarPlantilla').addEventListener('click', async () => {
+    try {
+        const respuesta = await fetch(`${api}/banco/plantilla`, {
+            headers: { 'Authorization': 'Bearer ' + token }
+        });
+        if (sesionVencida(respuesta)) return;
+        if (!respuesta.ok) {
+            const err = await respuesta.json().catch(() => ({}));
+            return alert('Error: ' + (err.mensaje || 'No se pudo descargar la plantilla'));
+        }
+
+        const blob = await respuesta.blob();
+        const url = URL.createObjectURL(blob);
+        const enlace = document.createElement('a');
+        enlace.href = url;
+        enlace.download = 'plantilla_banco_propuestas.csv';
+        document.body.appendChild(enlace);
+        enlace.click();
+        enlace.remove();
+        URL.revokeObjectURL(url);
+    } catch (error) {
+        console.error('Error al descargar plantilla:', error);
+        alert('No se pudo descargar la plantilla CSV.');
+    }
+});
+
+document.getElementById('btnVistaPrevia').addEventListener('click', async () => {
+    const inputArchivo = document.getElementById('archivoBanco');
+    const archivo = inputArchivo.files && inputArchivo.files[0];
+
+    if (!archivo) {
+        return alert('Selecciona primero un archivo CSV (.csv) para generar la vista previa.');
+    }
+    if (!archivo.name.toLowerCase().endsWith('.csv')) {
+        return alert('Solo se permiten archivos en formato CSV (.csv).');
+    }
+
+    const btn = document.getElementById('btnVistaPrevia');
+    btn.disabled = true;
+    btn.textContent = 'Analizando archivo...';
+
+    try {
+        const formData = new FormData();
+        formData.append('archivo', archivo);
+        const idPeriodo = document.getElementById('periodoBanco').value;
+        if (idPeriodo) formData.append('id_periodo', idPeriodo);
+
+        const respuesta = await fetch(`${api}/banco/vista-previa`, {
+            method: 'POST',
+            headers: { 'Authorization': 'Bearer ' + token },
+            body: formData
+        });
+        if (sesionVencida(respuesta)) return;
+
+        const resultado = await respuesta.json();
+        if (!respuesta.ok) {
+            return alert('Error: ' + (resultado.mensaje || 'No se pudo leer el archivo'));
+        }
+
+        pintarVistaPrevia(resultado);
+    } catch (error) {
+        console.error('Error en vista previa:', error);
+        alert('No se pudo conectar con el servidor para generar la vista previa.');
+    } finally {
+        btn.disabled = false;
+        btn.textContent = 'Generar vista previa';
+    }
+});
+
+// Extension 7a: cancelar desde vista previa descarta cambios sin guardar.
+document.getElementById('btnCancelarVistaPrevia').addEventListener('click', () => {
+    limpiarVistaPrevia();
+});
+
+document.getElementById('btnPublicarBanco').addEventListener('click', async () => {
+    if (!vistaPreviaActual || vistaPreviaActual.propuestas.length === 0) {
+        return alert('No hay propuestas válidas para publicar.');
+    }
+
+    const { id_periodo, nombre_periodo, resumen, propuestas } = vistaPreviaActual;
+    const omitidas = Number(resumen.con_errores || 0) + Number(resumen.duplicadas || 0);
+    const notaOmitidas = omitidas > 0
+        ? `\n\nSe omitirán ${omitidas} fila(s) con error o duplicadas.`
+        : '';
+
+    const ok = confirm(
+        `¿Confirmas publicar ${propuestas.length} propuesta(s) en el Banco de Propuestas para el periodo "${nombre_periodo}"?${notaOmitidas}`
+    );
+    if (!ok) return;
+
+    const btn = document.getElementById('btnPublicarBanco');
+    btn.disabled = true;
+    btn.textContent = 'Publicando...';
+
+    try {
+        const respuesta = await fetch(`${api}/banco/publicar`, {
+            method: 'POST',
+            headers: cabeceras(),
+            body: JSON.stringify({ id_periodo, propuestas })
+        });
+        if (sesionVencida(respuesta)) return;
+
+        const resultado = await respuesta.json();
+        if (!respuesta.ok) {
+            btn.disabled = false;
+            btn.textContent = `Confirmar y publicar ${propuestas.length} propuesta(s) en el Banco`;
+            return alert('Error: ' + (resultado.mensaje || 'No se pudo publicar el banco'));
+        }
+
+        alert(`${resultado.mensaje} (${resultado.publicadas} propuesta(s) en ${resultado.periodo}).`);
+        limpiarVistaPrevia();
+        await cargarCatalogos();
+        await cargarProgramas();
+    } catch (error) {
+        console.error('Error al publicar banco:', error);
+        alert('No se pudo conectar con el servidor para publicar el banco.');
+        btn.disabled = false;
+        btn.textContent = `Confirmar y publicar ${propuestas.length} propuesta(s) en el Banco`;
+    }
+});
 
 // Cerrar sesion.
 document.getElementById('cerrarSesion').addEventListener('click', (e) => {
