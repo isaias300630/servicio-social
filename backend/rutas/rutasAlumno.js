@@ -137,12 +137,55 @@ router.get('/alumno/panel', async (req, res) => {
             .input('id_usuario', sql.Int, req.usuario.id_usuario)
             .execute('sp_PerfilAlumno');
 
+        const alumno = r.recordsets[0][0];
+        let programa = r.recordsets[1][0] || null;
+        let documentos = r.recordsets[2] || [];
+        const calendario = r.recordsets[3] || [];
+        let constancia = (r.recordsets[4] && r.recordsets[4][0]) || null;
+
+        // Si el expediente ya paso a estatus 'liberado' (CU17), sp_PerfilAlumno no lo trae porque solo filtra 'activo'.
+        if (!programa && alumno) {
+            const lib = await pool.request()
+                .input('numero_control', sql.VarChar(20), alumno.numero_control)
+                .query(`
+                    declare @id_exp int = (
+                        select top 1 id_expediente from expedientes
+                        where numero_control = @numero_control and estatus_ex = 'liberado'
+                        order by id_expediente desc
+                    );
+
+                    select p.nombre_programa, d.nombre_empresa_de as institucion, p.nombre_responsable,
+                           p.horario_perfil, p.horas_requeridas, x.horas_acumuladas, x.estatus_ex
+                    from expedientes x
+                    inner join programas_ss p on x.id_programa = p.id_programa
+                    left join dependencias d on p.id_dependencia = d.id_dependencia
+                    where x.id_expediente = @id_exp;
+
+                    select id_documento, tipo_documento, version_doc, nombre_archivo,
+                           estatus_validacion_do as estatus, observaciones_doc as comentario
+                    from documentos
+                    where id_expediente = @id_exp and isnull(ruta_archivo, '') <> 'jefe'
+                    order by version_doc desc;
+
+                    select id_constancia, folio_unico as folio, fecha_emision_ct as fecha,
+                           archivo_pdf as nombre_archivo,
+                           case when contenido_pdf is not null then 1 else 0 end as tiene_pdf
+                    from constancias_terminacion
+                    where id_expediente = @id_exp;
+                `);
+            if (lib.recordsets[0][0]) {
+                programa = lib.recordsets[0][0];
+                documentos = lib.recordsets[1] || [];
+                constancia = lib.recordsets[2][0] || null;
+            }
+        }
+
         res.json({
-            alumno: r.recordsets[0][0],
-            programa: r.recordsets[1][0] || null,
-            documentos: r.recordsets[2],
-            calendario: r.recordsets[3],
-            constancia: (r.recordsets[4] && r.recordsets[4][0]) || null,
+            alumno,
+            programa,
+            documentos,
+            calendario,
+            constancia,
             fecha_servidor: obtenerFechaHoyServidor()
         });
     } catch (err) {

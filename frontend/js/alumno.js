@@ -130,13 +130,19 @@ function mostrarAvance(alumno, programa, lista, documentos, constancia) {
         </li>`).join('');
 }
 
-// Aviso cuando el Jefe de Vinculacion ya le envio su constancia en PDF.
+// Aviso cuando Vinculacion ya emitio la constancia de terminacion (CU17).
 function mostrarConstancia(constancia) {
     document.getElementById('seccionConstancia').hidden = !constancia;
     if (!constancia) return;
     document.getElementById('textoConstancia').textContent =
-        `El Departamento de Vinculación te envió tu constancia de terminación el ${fecha(constancia.fecha)} (folio ${constancia.folio}).`;
-    document.getElementById('verConstancia').onclick = () => descargarConstancia(constancia);
+        `Tu Servicio Social quedó oficialmente LIBERADO el ${fecha(constancia.fecha)} con folio único ${constancia.folio}.`;
+    const btn = document.getElementById('verConstancia');
+    if (constancia.tiene_pdf === 0) {
+        btn.hidden = true;
+    } else {
+        btn.hidden = false;
+        btn.onclick = () => descargarConstancia(constancia);
+    }
 }
 
 // Descarga el PDF de la constancia (se pide con el token).
@@ -162,7 +168,10 @@ async function mostrarPrograma(alumno, programa) {
         return;
     }
     if (!alumno.induccion_completa) {
-        caja.innerHTML = '<p class="nota">Primero debes completar el curso de inducción.</p>';
+        caja.innerHTML = `<div class="nota" style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:1rem;">
+            <span>Primero debes completar el curso de inducción (QR dinámico y FORMS) para habilitar la selección de programa.</span>
+            <a href="induccion.html" class="boton-chico">Ir al Curso de Inducción</a>
+        </div>`;
         return;
     }
 
@@ -234,8 +243,10 @@ function mostrarDocumentos(lista, datos) {
         let notaFecha = '';
         if (d.bimestre) {
             const ventana = calendario.find(c => Number(c.numero_bimestre) === d.bimestre);
-            const iniIso = ventana && ventana.fecha_inicio_cr ? String(ventana.fecha_inicio_cr).slice(0, 10) : null;
-            const finIso = ventana && ventana.fecha_limite_cr ? String(ventana.fecha_limite_cr).slice(0, 10) : null;
+            const rawIni = ventana && (ventana.inicio || ventana.fecha_inicio_cr);
+            const rawFin = ventana && (ventana.limite || ventana.fecha_limite_cr);
+            const iniIso = rawIni ? String(rawIni).slice(0, 10) : null;
+            const finIso = rawFin ? String(rawFin).slice(0, 10) : null;
 
             if (!iniIso || !finIso) {
                 enFecha = false;

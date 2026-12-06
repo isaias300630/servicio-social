@@ -1,0 +1,321 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Curso de Inducción | TecNM Campus Culiacán</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Montserrat:wght@400;500;600;700;800&family=Open+Sans:wght@400;600;700&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="css/estilos.css">
+    <link rel="stylesheet" href="css/programas.css">
+    <link rel="stylesheet" href="css/jefe.css">
+    <style>
+        .qr-panel {
+            display: grid;
+            grid-template-columns: minmax(24rem, 28rem) 1fr;
+            gap: 2.4rem;
+            align-items: center;
+        }
+        .qr-caja {
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            background: #F8FAFC;
+            border: 2px solid var(--tecnm-azul);
+            border-radius: 0.8rem;
+            padding: 1.8rem;
+            text-align: center;
+        }
+        .qr-caja__codigo {
+            font-size: 2rem;
+            font-weight: 800;
+            letter-spacing: 2px;
+            color: var(--tecnm-azul);
+            margin: 1rem 0 0.4rem;
+            font-variant-numeric: tabular-nums;
+        }
+        .qr-caja__contador {
+            display: inline-block;
+            padding: 0.35rem 1.2rem;
+            border-radius: 2rem;
+            background: var(--tecnm-azul-suave);
+            color: var(--tecnm-azul);
+            font-size: 1.3rem;
+            font-weight: 700;
+        }
+        .qr-caja__contador--alerta {
+            background: var(--peligro-bg);
+            color: var(--peligro);
+        }
+        .barra-vigencia {
+            width: 100%;
+            height: 0.7rem;
+            background: #E2E8F0;
+            border-radius: 1rem;
+            overflow: hidden;
+            margin-top: 1rem;
+        }
+        .barra-vigencia__progreso {
+            height: 100%;
+            background: var(--tecnm-azul);
+            transition: width 0.3s linear;
+        }
+        .check-regla {
+            display: flex;
+            align-items: flex-start;
+            gap: 1rem;
+            margin-bottom: 1.2rem;
+            font-size: 1.4rem;
+            line-height: 1.45;
+            cursor: pointer;
+        }
+        .check-regla input {
+            width: 1.8rem;
+            height: 1.8rem;
+            margin-top: 0.2rem;
+            flex-shrink: 0;
+        }
+        .aviso-estado {
+            padding: 1.4rem 1.8rem;
+            border-radius: 0.6rem;
+            font-size: 1.45rem;
+            font-weight: 600;
+            margin-bottom: 1.6rem;
+        }
+        .aviso-estado--info { background: var(--tecnm-azul-suave); color: var(--tecnm-azul); }
+        .aviso-estado--ok { background: var(--exito-bg); color: var(--exito); }
+        .aviso-estado--error { background: var(--peligro-bg); color: var(--peligro); }
+        @media (max-width: 720px) {
+            .qr-panel { grid-template-columns: 1fr; }
+        }
+    </style>
+</head>
+<body>
+    <main class="pagina">
+        <header class="encabezado">
+            <div>
+                <p class="encabezado__rol" id="etiquetaRol">Servicio Social</p>
+                <h1 class="encabezado__nombre">Curso de Inducción</h1>
+                <p class="encabezado__periodo" id="subtituloPagina">Registro de asistencia con código QR dinámico (cada 10 segundos) y formularios institucionales (FORMS).</p>
+            </div>
+            <nav class="barra barra--derecha">
+                <a href="alumno.html" class="boton boton-outline" id="btnVolverPanel">Volver al panel</a>
+                <a href="#" class="boton boton-gris" id="cerrarSesion">Cerrar sesión</a>
+            </nav>
+        </header>
+
+        <!-- ==================== VISTA JEFE DE OFICINA / VINCULACION ==================== -->
+        <div id="vistaJefe" hidden>
+            <section class="tarjeta">
+                <div class="cabecera-seccion">
+                    <h2 class="subtitulo">Configurar y proyectar Curso de Inducción</h2>
+                    <span class="estatus estatus-pendiente" id="badgeEstadoCursoJefe">Sin curso activo</span>
+                </div>
+
+                <form id="formConfigCurso">
+                    <div class="rejilla">
+                        <div class="campo">
+                            <label for="tituloCurso">Título de la sesión *</label>
+                            <input type="text" id="tituloCurso" maxlength="150" value="Curso de Inducción al Servicio Social" required>
+                        </div>
+                        <div class="campo">
+                            <label for="fechaCurso">Fecha *</label>
+                            <input type="date" id="fechaCurso" required>
+                        </div>
+                        <div class="campo">
+                            <label for="lugarCurso">Lugar / Aula *</label>
+                            <input type="text" id="lugarCurso" maxlength="150" value="Auditorio del Instituto Tecnológico de Culiacán" required>
+                        </div>
+                        <div class="campo">
+                            <label for="expositorCurso">Responsable / Expositor *</label>
+                            <input type="text" id="expositorCurso" maxlength="120" value="Oficina de Servicio Social y Desarrollo Comunitario" required>
+                        </div>
+                    </div>
+                    <div class="acciones-formulario">
+                        <button type="submit" class="boton" id="btnActivarCurso">Activar curso y proyectar QR</button>
+                        <button type="button" class="boton boton-gris" id="btnCerrarCurso" hidden>Finalizar curso</button>
+                    </div>
+                </form>
+            </section>
+
+            <section class="tarjeta" id="seccionQrJefe" hidden>
+                <div class="cabecera-seccion">
+                    <h2 class="subtitulo">Código QR dinámico en vivo</h2>
+                    <span class="nota-obligatorio">Se renueva automáticamente cada 10 segundos</span>
+                </div>
+                <div class="qr-panel">
+                    <div class="qr-caja">
+                        <div id="svgQrJefe"></div>
+                        <p class="qr-caja__codigo" id="codigoQrJefe">---</p>
+                        <span class="qr-caja__contador" id="contadorQrJefe">Vigente: 10 s</span>
+                        <div class="barra-vigencia"><div class="barra-vigencia__progreso" id="barraQrJefe" style="width:100%"></div></div>
+                    </div>
+                    <div>
+                        <h3 class="subtitulo" id="infoTituloJefe" style="margin-bottom:0.8rem;"></h3>
+                        <p id="infoDetalleJefe" style="font-size:1.45rem; line-height:1.6; color:var(--texto-secundario);"></p>
+                        <p style="font-size:1.4rem; margin-top:1rem;">
+                            Proyecta este código en pantalla. Los alumnos deben escanearlo o ingresar el código vigente dentro de la ventana de <strong>10 segundos</strong> para registrar su asistencia y desbloquear los FORMS.
+                        </p>
+                    </div>
+                </div>
+            </section>
+
+            <section class="tarjeta">
+                <div class="cabecera-seccion">
+                    <h2 class="subtitulo">Control de asistencia y FORMS</h2>
+                </div>
+                <div class="tabla-contenedor">
+                    <table class="tabla">
+                        <thead>
+                            <tr>
+                                <th>No. control</th>
+                                <th>Alumno</th>
+                                <th>Carrera</th>
+                                <th>Asistencia QR</th>
+                                <th>FORMS</th>
+                                <th>Inducción</th>
+                            </tr>
+                        </thead>
+                        <tbody id="cuerpoAsistentes">
+                            <tr><td colspan="6">Cargando...</td></tr>
+                        </tbody>
+                    </table>
+                </div>
+            </section>
+        </div>
+
+        <!-- ==================== VISTA ALUMNO (PRE-CU01) ==================== -->
+        <div id="vistaAlumno" hidden>
+            <div id="avisoAlumno" class="aviso-estado aviso-estado--info" hidden></div>
+
+            <!-- Paso 1: QR dinamico de 10 segundos -->
+            <section class="tarjeta" id="seccionQrAlumno" hidden>
+                <div class="cabecera-seccion">
+                    <h2 class="subtitulo">Paso 1: Registrar asistencia con Código QR dinámico</h2>
+                    <span class="nota-obligatorio">Vigencia de 10 segundos</span>
+                </div>
+
+                <div class="qr-panel">
+                    <div class="qr-caja">
+                        <div id="svgQrAlumno"></div>
+                        <p class="qr-caja__codigo" id="codigoQrAlumno">---</p>
+                        <span class="qr-caja__contador" id="contadorQrAlumno">Vigente: 10 s</span>
+                        <div class="barra-vigencia"><div class="barra-vigencia__progreso" id="barraQrAlumno" style="width:100%"></div></div>
+                    </div>
+                    <div>
+                        <h3 class="subtitulo" id="infoTituloAlumno" style="margin-bottom:0.8rem;"></h3>
+                        <p id="infoDetalleAlumno" style="font-size:1.45rem; line-height:1.6; color:var(--texto-secundario); margin-bottom:1.6rem;"></p>
+
+                        <form id="formValidarQr">
+                            <div class="campo">
+                                <label for="inputCodigoQr">Código QR del curso vigente</label>
+                                <input type="text" id="inputCodigoQr" maxlength="120" placeholder="Ej. ITC-A1B2C3D4 (o escanea el QR)" autocomplete="off">
+                            </div>
+                            <div class="acciones-formulario">
+                                <button type="button" class="boton" id="btnEscanearQrVigente">Escanear QR vigente ahora</button>
+                                <button type="submit" class="boton boton-outline" id="btnValidarCodigoManual">Validar código ingresado</button>
+                            </div>
+                        </form>
+                    </div>
+                </div>
+            </section>
+
+            <!-- Paso 2: Boton para abrir FORMS una vez registrada la asistencia -->
+            <section class="tarjeta" id="seccionDesbloqueoForms" hidden>
+                <div class="cabecera-seccion">
+                    <h2 class="subtitulo">Paso 2: Formularios Institucionales (FORMS)</h2>
+                    <span class="estatus estatus-aprobado">Asistencia registrada</span>
+                </div>
+                <p style="font-size:1.45rem; margin:0 0 1.6rem;">
+                    Tu asistencia al curso de inducción quedó registrada. Completa la totalidad de los formularios institucionales obligatorios para habilitar la selección de programa de Servicio Social (CU08).
+                </p>
+                <button type="button" class="boton" id="btnAbrirForms">Llenar FORMS</button>
+            </section>
+
+            <!-- Formulario institucional FORMS obligatorio -->
+            <section class="tarjeta" id="seccionFormsAlumno" hidden>
+                <div class="cabecera-seccion">
+                    <h2 class="subtitulo">Formularios Institucionales Obligatorios (FORMS)</h2>
+                    <span class="nota-obligatorio">* Todos los campos son obligatorios</span>
+                </div>
+
+                <form id="formInduccionForms" novalidate>
+                    <div class="rejilla">
+                        <div class="campo">
+                            <label for="formsTelefono">Teléfono de contacto (10 dígitos) *</label>
+                            <input type="tel" id="formsTelefono" maxlength="10" inputmode="numeric" placeholder="Ej. 6671234567" required>
+                        </div>
+                        <div class="campo">
+                            <label for="formsCreditos">Porcentaje de créditos aprobados (%) *</label>
+                            <input type="number" id="formsCreditos" min="0" max="100" placeholder="Ej. 75" required>
+                        </div>
+                        <div class="campo">
+                            <label for="formsModalidad">Modalidad de interés *</label>
+                            <select id="formsModalidad" required>
+                                <option value="">Selecciona una opción...</option>
+                                <option value="Banco de Propuestas">Programa Interno (Banco de Propuestas)</option>
+                                <option value="Propuesta Propia">Programa Externo (Propuesta Propia)</option>
+                            </select>
+                        </div>
+                        <div class="campo">
+                            <label for="formsHorario">Disponibilidad de horario *</label>
+                            <select id="formsHorario" required>
+                                <option value="">Selecciona una opción...</option>
+                                <option value="Matutino">Matutino</option>
+                                <option value="Vespertino">Vespertino</option>
+                                <option value="Mixto">Mixto</option>
+                            </select>
+                        </div>
+                        <div class="campo">
+                            <label for="formsSector">Sector de interés *</label>
+                            <select id="formsSector" required>
+                                <option value="">Selecciona una opción...</option>
+                                <option value="Público">Público / Gubernamental</option>
+                                <option value="Educativo ITC">Educativo (ITCuliacán)</option>
+                                <option value="Social">Social / Comunitario</option>
+                                <option value="Privado">Privado</option>
+                            </select>
+                        </div>
+                    </div>
+
+                    <div style="margin: 1.6rem 0 2rem;">
+                        <label class="check-regla">
+                            <input type="checkbox" id="chkHoras">
+                            <span>Confirmo que recibí información sobre el cumplimiento obligatorio de 500 horas en un lapso mínimo de 6 meses y máximo de 2 años. *</span>
+                        </label>
+                        <label class="check-regla">
+                            <input type="checkbox" id="chkReportes">
+                            <span>Confirmo que comprendo la obligación de entregar los 3 reportes bimestrales dentro de las fechas oficiales establecidas. *</span>
+                        </label>
+                        <label class="check-regla">
+                            <input type="checkbox" id="chkReglamento">
+                            <span>Acepto cumplir con el Reglamento de Servicio Social del Tecnológico Nacional de México. *</span>
+                        </label>
+                    </div>
+
+                    <div class="acciones-formulario">
+                        <button type="submit" class="boton" id="btnEnviarForms">Confirmar y enviar FORMS</button>
+                        <button type="button" class="boton boton-gris" id="btnCancelarForms">Cancelar</button>
+                    </div>
+                </form>
+            </section>
+        </div>
+    </main>
+
+    <footer class="footer-tecnm">
+        <div class="footer-tecnm__contenedor">
+            <div>
+                <strong>Instituto Tecnológico de Culiacán</strong> · Juan de Dios Bátiz 310 Pte., Col. Guadalupe, Culiacán, Sinaloa.
+            </div>
+            <div>
+                © 2026 Tecnológico Nacional de México
+            </div>
+        </div>
+    </footer>
+
+    <script src="js/induccion.js"></script>
+    <script src="js/sesion.js"></script>
+</body>
+</html>

@@ -133,6 +133,148 @@
     font-size: 1.3rem;
 }
 
+/* CU17: Hoja de vista previa oficial e impresion */
+.hoja-constancia {
+    background: #FFFFFF;
+    border: 2px solid var(--tecnm-azul);
+    border-radius: 0.6rem;
+    padding: 3.2rem 3.8rem;
+    max-width: 82rem;
+    margin: 0 auto;
+    color: #111827;
+}
+
+.hoja-constancia__cabecera {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 1.6rem;
+    border-bottom: 2px solid var(--tecnm-azul);
+    padding-bottom: 1.6rem;
+    margin-bottom: 2.2rem;
+}
+
+.hoja-constancia__logo {
+    width: 7.4rem;
+    height: auto;
+    flex-shrink: 0;
+}
+
+.hoja-constancia__inst {
+    flex: 1;
+    text-align: center;
+}
+
+.hoja-constancia__inst h3 {
+    margin: 0;
+    font-size: 1.6rem;
+    color: var(--tecnm-azul);
+}
+
+.hoja-constancia__inst h4 {
+    margin: 0.2rem 0;
+    font-size: 1.45rem;
+    color: var(--tecnm-azul);
+}
+
+.hoja-constancia__inst p {
+    margin: 0;
+    font-size: 1.2rem;
+    color: #475569;
+}
+
+.hoja-constancia__folio {
+    text-align: right;
+    border: 1.5px solid var(--tecnm-azul);
+    border-radius: 0.5rem;
+    padding: 0.6rem 1rem;
+    min-width: 15rem;
+}
+
+.hoja-constancia__folio span {
+    display: block;
+    font-size: 1rem;
+    color: #475569;
+    font-weight: 700;
+}
+
+.hoja-constancia__folio strong {
+    font-size: 1.45rem;
+    color: var(--tecnm-azul);
+    font-variant-numeric: tabular-nums;
+}
+
+.hoja-constancia__titulo {
+    text-align: center;
+    font-size: 1.75rem;
+    color: var(--tecnm-azul);
+    margin: 0 0 1.4rem;
+}
+
+.hoja-constancia__fecha {
+    text-align: right;
+    font-size: 1.35rem;
+    margin: 0 0 2rem;
+}
+
+.hoja-constancia__texto {
+    text-align: justify;
+    font-size: 1.45rem;
+    line-height: 1.75;
+    margin: 0 0 1.6rem;
+}
+
+.hoja-constancia__firma {
+    margin-top: 4rem;
+    text-align: center;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 0.3rem;
+}
+
+.hoja-constancia__atentamente {
+    font-weight: 700;
+    letter-spacing: 2px;
+    margin: 0 0 4.5rem;
+    font-size: 1.35rem;
+}
+
+.hoja-constancia__linea {
+    width: 32rem;
+    border-top: 1.5px solid #111827;
+    margin-bottom: 0.5rem;
+}
+
+.hoja-constancia__firma strong {
+    font-size: 1.4rem;
+    color: #111827;
+}
+
+.hoja-constancia__firma span {
+    font-size: 1.2rem;
+    color: #334155;
+}
+
+.hoja-constancia__pie {
+    margin-top: 3.2rem;
+    padding-top: 1rem;
+    border-top: 1px solid #CBD5E1;
+    display: flex;
+    justify-content: space-between;
+    font-size: 1.1rem;
+    color: #64748B;
+}
+
+@media print {
+    @page { margin: 1.2cm; }
+    body { background: #fff !important; }
+    .sin-imprimir { display: none !important; }
+    .pagina { max-width: none; padding: 0; }
+    .tarjeta { box-shadow: none; border: none; padding: 0; margin: 0; }
+    .hoja-constancia { border: 1.5px solid #000; max-width: none; }
+}
+
 @media (max-width: 650px) {
     .filtros-constancias input {
         min-width: 0;

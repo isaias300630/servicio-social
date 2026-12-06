@@ -147,9 +147,16 @@ Entra a: **http://localhost:3000/index.html**
 | `GET /api/reportes/carreras` | Jefe Oficina / Vinculación | Lista las carreras registradas para filtrar el reporte bimestral. |
 | `GET /api/reportes/documentos-incompletos` | Jefe Oficina / Vinculación | Cruza alumnos activos contra todos los documentos obligatorios del expediente (filtrable por periodo, carrera y tipo de documento) con exportación CSV e impresión PDF (CU14). |
 | `GET /api/reportes/sin-reporte-bimestral` | Jefe Oficina / Vinculación | Cruza alumnos activos contra entregas del bimestre (1, 2 o 3) y devuelve resumen y lista de omisos imprimible en PDF. |
-| `GET /api/constancias/alumnos` | Jefe Oficina / Vinculación | Lista alumnos con servicio activo y el estado de sus 4 requisitos de liberación (`reportes 1, 2, 3` y `carta de terminación`) (CU15). |
-| `POST /api/constancias` | Jefe Oficina / Vinculación | Sube la Constancia de Terminación en PDF asignando folio único `ITC-SS-AAAA-0001` y completando las horas del expediente (CU15). |
-| `GET /api/constancias/:id/pdf` | Jefe / Alumno dueño | Descarga el PDF de la Constancia de Terminación. |
+| `GET /api/constancias/alumnos` | Jefe Oficina / Vinculación | Lista alumnos con servicio activo/liberado y el estado de sus 5 requisitos de liberación (`reportes 1, 2, 3`, `memoria final` y `carta de terminación`) (CU17). |
+| `GET /api/constancias/:idExpediente/vista-previa` | Jefe Oficina / Vinculación | Valida requisitos y devuelve la vista previa oficial de la Constancia de Terminación con folio único (CU17). |
+| `POST /api/constancias/generar` | Jefe Oficina / Vinculación | Emite oficialmente la Constancia de Terminación con folio único `ITC-SS-AAAA-0001`, cambia el expediente a `liberado` y registra en bitácora (CU17). |
+| `POST /api/constancias` | Jefe Oficina / Vinculación | Sube opcionalmente la Constancia de Terminación escaneada en PDF y libera el expediente (CU17). |
+| `GET /api/constancias/:id/pdf` | Jefe / Alumno dueño | Descarga el PDF adjunto de la Constancia de Terminación. |
+| `POST /api/induccion/configurar` | Jefe Oficina / Vinculación | Activa o finaliza la sesión del Curso de Inducción con código QR dinámico de 10 s (PRE-CU01). |
+| `GET /api/induccion/panel-jefe` | Jefe Oficina / Vinculación | Devuelve el QR dinámico vigente en SVG y el listado de asistencias y FORMS (PRE-CU01). |
+| `GET /api/induccion/estado` | Alumno | Consulta el curso de inducción activo, el QR dinámico de 10 s y el estado del alumno (PRE-CU01). |
+| `POST /api/induccion/validar-qr` | Alumno | Valida el código QR dentro de la ventana de 10 s (rechaza expirados con HTTP 410), registra asistencia y desbloquea FORMS (PRE-CU01). |
+| `POST /api/induccion/forms` | Alumno | Valida y guarda las respuestas completas de los FORMS obligatorios y marca `induccion_completa = 1` (PRE-CU01). |
 | `GET /api/cartas/alumnos` | Jefe Oficina / Vinculación | Lista alumnos con servicio activo, archivos enviados e historial de expediciones (CU08). |
 | `POST /api/cartas/generar` | Jefe Oficina / Vinculación | Genera y descarga un formato oficial editable en Word (`.docx`) con datos precargados del alumno y programa (CU08). |
 | `POST /api/cartas/subir` | Jefe Oficina / Vinculación | Sube un archivo PDF o Word (`.docx`, máx. 5 MB) para que el alumno lo descargue en su panel. |
