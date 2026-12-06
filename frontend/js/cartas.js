@@ -128,7 +128,7 @@ function pintarExpediciones() {
     `).join('');
 }
 
-// 1. Generar y descargar formato Word (.docx)
+// 1. Expedir formato oficial Word (.docx) y enviarlo directo al panel del alumno (sin descarga automatica al jefe)
 document.getElementById('formGenerar').addEventListener('submit', async (e) => {
     e.preventDefault();
     const id_expediente = document.getElementById('alumnoGenerar').value;
@@ -137,7 +137,7 @@ document.getElementById('formGenerar').addEventListener('submit', async (e) => {
 
     const btn = document.getElementById('btnGenerar');
     btn.disabled = true;
-    btn.textContent = 'Generando...';
+    btn.textContent = 'Expidiendo...';
 
     try {
         const res = await pedir('/api/cartas/generar', {
@@ -146,28 +146,19 @@ document.getElementById('formGenerar').addEventListener('submit', async (e) => {
             body: JSON.stringify({ id_expediente, tipo_formato })
         });
 
+        const data = await res.json();
         if (!res.ok) {
-            const err = await res.json();
-            return alert(err.mensaje || 'No se pudo generar el documento');
+            return alert(data.mensaje || 'No se pudo expedir el documento');
         }
 
-        const blob = await res.blob();
-        const alumno = alumnos.find(a => String(a.id_expediente) === String(id_expediente));
-        const nombreArchivo = `${tipo_formato}_${alumno ? alumno.numero_control : id_expediente}.docx`;
-
-        const enlace = document.createElement('a');
-        enlace.href = URL.createObjectURL(blob);
-        enlace.download = nombreArchivo;
-        enlace.click();
-
-        alert('Documento generado y expedido correctamente');
+        alert(data.mensaje || 'Documento expedido y enviado al alumno correctamente');
         await cargarDatos();
     } catch (err) {
         console.error(err);
         alert('No se pudo conectar con el servidor.');
     } finally {
         btn.disabled = false;
-        btn.textContent = 'Generar y descargar .docx';
+        btn.textContent = 'Expedir y enviar al alumno';
     }
 });
 

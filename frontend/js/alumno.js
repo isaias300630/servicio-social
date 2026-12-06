@@ -80,6 +80,13 @@ async function cargarCartasRecibidas() {
         seccion.hidden = !Array.isArray(cartas) || cartas.length === 0;
         if (seccion.hidden) return;
 
+        const contador = document.getElementById('contadorCartasRecibidas');
+        if (contador) {
+            contador.textContent = cartas.length === 1
+                ? '1 archivo recibido'
+                : `${cartas.length} archivos recibidos`;
+        }
+
         lista.innerHTML = cartas.map(c => `
             <li class="documento">
                 <div>

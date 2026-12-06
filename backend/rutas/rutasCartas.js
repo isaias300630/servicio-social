@@ -245,26 +245,60 @@ router.post('/cartas/generar', verificarSesion, soloJefes, async (req, res) => {
 
         const bufferDocx = generarFormatoDocx(tipo_formato, datosCompletos, emisorInfo.emisor);
         const nombreFormato = FORMATOS_OFICIALES[tipo_formato];
+        const nombreArchivo = `${tipo_formato}_${datos.numero_control}.docx`;
 
-        // Registra cada expedicion en expedicion_formatos y en bitacora_logs.
-        await pool.request()
+        // Guarda el .docx expedido en documentos para que aparezca de inmediato en el panel del alumno,
+        // y registra la expedicion en expedicion_formatos y bitacora_logs.
+        const guardado = await pool.request()
+            .input('id_expediente', sql.Int, Number(id_expediente))
             .input('numero_control', sql.VarChar(20), datos.numero_control)
             .input('id_coordinador', sql.Int, emisorInfo.id_coordinador || null)
+            .input('tipo_documento', sql.VarChar(50), `formato_${tipo_formato}`.slice(0, 50))
+            .input('nombre_archivo', sql.VarChar(255), nombreArchivo)
+            .input('tamano', sql.Int, bufferDocx.length)
+            .input('observaciones', sql.VarChar(sql.MAX), `${nombreFormato} (expedido oficialmente)`)
+            .input('contenido', sql.VarBinary(sql.MAX), bufferDocx)
             .input('tipo_documento_ef', sql.VarChar(100), `${nombreFormato} (.docx)`)
             .input('id_usuario', sql.Int, req.usuario.id_usuario)
-            .input('detalles', sql.VarChar(sql.MAX), `${nombreFormato} expedido para ${datos.numero_control}`)
+            .input('detalles', sql.VarChar(sql.MAX), `${nombreFormato} expedido y enviado a ${datos.numero_control}`)
             .query(`
-                insert into expedicion_formatos (numero_control, id_coordinador, tipo_documento_ef, fecha_ef)
-                values (@numero_control, @id_coordinador, @tipo_documento_ef, dateadd(hour, -7, getutcdate()));
+                set nocount on;
+                set xact_abort on;
 
-                insert into bitacora_logs (id_usuario, accion, detalles)
-                values (@id_usuario, 'Expedicion de formato', @detalles);
+                declare @version int = isnull((
+                    select max(version_doc) from documentos
+                    where id_expediente = @id_expediente and tipo_documento = @tipo_documento
+                ), 0) + 1;
+
+                begin tran;
+                    insert into documentos
+                        (numero_control, id_expediente, tipo_documento, version_doc, nombre_archivo,
+                         ruta_archivo, tamano_bytes, observaciones_doc, estatus_validacion_do,
+                         revisado_por, fecha_revision_do, fecha_subida_do, contenido_pdf)
+                    values
+                        (@numero_control, @id_expediente, @tipo_documento, @version, @nombre_archivo,
+                         'jefe', @tamano, @observaciones, 'expedido',
+                         @id_coordinador, dateadd(hour, -7, getutcdate()), dateadd(hour, -7, getutcdate()), @contenido);
+
+                    declare @id_documento int = scope_identity();
+
+                    insert into expedicion_formatos (numero_control, id_coordinador, tipo_documento_ef, fecha_ef)
+                    values (@numero_control, @id_coordinador, @tipo_documento_ef, dateadd(hour, -7, getutcdate()));
+
+                    insert into bitacora_logs (id_usuario, accion, detalles)
+                    values (@id_usuario, 'Expedicion de formato', @detalles);
+                commit tran;
+
+                select @id_documento as id_documento;
             `);
 
-        const nombreArchivo = `${tipo_formato}_${datos.numero_control}.docx`;
-        res.setHeader('Content-Type', 'application/vnd.openxmlformats-officedocument.wordprocessingml.document');
-        res.setHeader('Content-Disposition', `attachment; filename="${nombreArchivo}"`);
-        res.send(bufferDocx);
+        const idDocumento = guardado.recordset[0] ? guardado.recordset[0].id_documento : null;
+        res.status(201).json({
+            success: true,
+            id_documento: idDocumento,
+            nombre_archivo: nombreArchivo,
+            mensaje: `${nombreFormato} expedido y enviado al panel del alumno ${datos.numero_control}`
+        });
     } catch (err) {
         responderErrorSql(res, err, 'Error al generar el formato Word');
     }
