@@ -70,6 +70,102 @@ router.post('/webhook/forms', async (req, res) => {
     }
 });
 
+// CU02: Autorregistro de Alumno mediante formulario institucional (FORMS) con acceso inmediato.
+router.post('/registro-alumno', async (req, res) => {
+    const {
+        numero_control, nombre, apellido_paterno, apellido_materno,
+        correo, carrera, semestre, telefono, domicilio, direccion
+    } = req.body || {};
+
+    if (!numero_control || !esTextoValido(nombre, 100) || !esTextoValido(apellido_paterno, 100) ||
+        !esTextoValido(carrera, 100) || !correo) {
+        return res.status(400).json({ success: false, mensaje: 'Completa todos los campos obligatorios' });
+    }
+
+    const nc = String(numero_control).trim().toUpperCase();
+    if (!/^[A-Z]?\d{8}$/.test(nc)) {
+        return res.status(400).json({ success: false, mensaje: 'El número de control debe tener 8 dígitos (opcional letra inicial)' });
+    }
+
+    const correoLimpio = String(correo).trim().toLowerCase();
+    if (!esCorreoInstitucional(correoLimpio)) {
+        return res.status(400).json({ success: false, mensaje: 'El correo debe pertenecer al dominio @culiacan.tecnm.mx' });
+    }
+
+    if (!esEnteroEnRango(semestre, 1, 15)) {
+        return res.status(400).json({ success: false, mensaje: 'El semestre debe ser un número entre 1 y 15' });
+    }
+
+    const telLimpio = telefono ? String(telefono).trim() : '';
+    if (!/^\d{10}$/.test(telLimpio)) {
+        return res.status(400).json({ success: false, mensaje: 'El teléfono debe tener exactamente 10 dígitos' });
+    }
+
+    try {
+        const pool = await getPool();
+
+        // Extension 5b: verifica si el numero de control o correo ya cuenta con una cuenta activa.
+        const dup = await pool.request()
+            .input('nc', sql.VarChar(20), nc)
+            .input('correo', sql.VarChar(100), correoLimpio)
+            .query(`
+                select
+                    (select count(*) from estudiantes where numero_control = @nc) as dup_nc,
+                    (select count(*) from usuarios where correousu = @correo) as dup_correo;
+            `);
+        if ((dup.recordset[0].dup_nc || 0) > 0 || (dup.recordset[0].dup_correo || 0) > 0) {
+            return res.status(409).json({
+                success: false,
+                mensaje: 'El número de control o correo institucional ya cuenta con una cuenta registrada'
+            });
+        }
+
+        // Contrasena predeterminada segura (cumple politica >=10 chars, mayuscula y numero).
+        const contrasenaPredeterminada = `TecNM${nc}`;
+        const contrasenaCifrada = await bcrypt.hash(contrasenaPredeterminada, 10);
+        const anio = parseInt(nc.replace(/^[A-Z]/, '').substring(0, 2), 10);
+        const planEstudios = anio >= 23 ? 'Plan Nuevo' : 'Plan Viejo';
+
+        await pool.request()
+            .input('numero_control', sql.VarChar(20), nc)
+            .input('correo', sql.VarChar(100), correoLimpio)
+            .input('password', sql.VarChar(255), contrasenaCifrada)
+            .input('nombre', sql.VarChar(100), nombre.trim())
+            .input('paterno', sql.VarChar(100), apellido_paterno.trim())
+            .input('materno', sql.VarChar(100), apellido_materno ? String(apellido_materno).trim() : null)
+            .input('carrera', sql.VarChar(100), carrera.trim())
+            .input('semestre', sql.Int, Number(semestre))
+            .input('plan_estudios', sql.VarChar(50), planEstudios)
+            .execute('sp_RegistrarAlumno');
+
+        // Guarda los datos de contacto iniciales capturados en el formulario.
+        await pool.request()
+            .input('nc', sql.VarChar(20), nc)
+            .input('tel', sql.VarChar(10), telLimpio)
+            .input('dom', sql.VarChar(255), domicilio ? String(domicilio).trim().slice(0, 255) : null)
+            .input('dir', sql.VarChar(255), direccion ? String(direccion).trim().slice(0, 255) : null)
+            .query(`
+                update estudiantes
+                set telefono_es = @tel,
+                    domicilio_es = @dom,
+                    direccion_es = @dir,
+                    induccion_completa = 0
+                where numero_control = @nc;
+            `);
+
+        res.status(201).json({
+            success: true,
+            numero_control: nc,
+            correo: correoLimpio,
+            plan_estudios: planEstudios,
+            contrasena_predeterminada: contrasenaPredeterminada,
+            mensaje: 'Usuario registrado con éxito'
+        });
+    } catch (err) {
+        responderErrorSql(res, err, 'Error al registrar al alumno');
+    }
+});
+
 // Login para todos los roles (CU02: bloqueo de 15 min tras 3 intentos fallidos y cierre por inactividad).
 router.post('/login', async (req, res) => {
     const { correo_institucional, password } = req.body || {};

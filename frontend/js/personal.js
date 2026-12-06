@@ -58,6 +58,7 @@ document.getElementById('adminForm').addEventListener('submit', async (e) => {
         nombre: document.getElementById('nombre').value,
         paterno: document.getElementById('paterno').value,
         materno: document.getElementById('materno').value,
+        numero_empleado: document.getElementById('numeroEmpleado').value.trim(),
         departamento: document.getElementById('departamento').value,
         correo: correoVal,
         password: document.getElementById('password').value

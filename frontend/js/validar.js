@@ -100,15 +100,25 @@ async function verPdf(id) {
 
 async function aceptar(id, tipo) {
     let porcentaje = null;
+    let horas_reportadas = null;
 
     // El kardex del plan anterior se revisa a mano
     if (tipo === 'kardex') {
         porcentaje = prompt('Revisaste el kárdex. ¿Qué porcentaje de créditos tiene aprobados? (0 a 100)');
         if (porcentaje === null) return;
+    } else if (/^reporte_bimestral_[1-3]$/.test(tipo)) {
+        const sugeridas = tipo === 'reporte_bimestral_3' ? '180' : '160';
+        const entrada = prompt('¿Cuántas horas apruebas para este reporte bimestral? (1 a 500)', sugeridas);
+        if (entrada === null) return;
+        const num = Number(entrada);
+        if (!Number.isInteger(num) || num < 1 || num > 500) {
+            return alert('Las horas deben ser un número entero entre 1 y 500.');
+        }
+        horas_reportadas = num;
     } else if (!confirm('¿Aceptar este documento?')) {
         return;
     }
-    guardar(id, { estatus: 'aceptado', porcentaje });
+    guardar(id, { estatus: 'aceptado', porcentaje, horas_reportadas });
 }
 
 async function rechazar(id) {

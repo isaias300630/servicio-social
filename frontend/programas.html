@@ -193,10 +193,23 @@
                 </div>
 
                 <div class="acciones-formulario">
-                    <button type="submit" class="boton">Guardar programa</button>
+                    <button type="submit" class="boton" id="btnGuardarManual">Vista previa / Guardar programa</button>
                     <button type="button" class="boton boton-gris" id="botonCancelar" style="display:none;">Cancelar edición</button>
                 </div>
             </form>
+
+            <!-- CU07: Vista previa antes de publicar propuesta capturada manualmente -->
+            <div id="vistaPreviaManual" class="vista-previa" hidden>
+                <div class="cabecera-seccion">
+                    <h3 class="subtitulo">Vista previa de la propuesta antes de publicar</h3>
+                    <span class="nota-obligatorio">Revisa los datos antes de confirmar</span>
+                </div>
+                <div id="detallePreviaManual" style="font-size:1.45rem; line-height:1.7; background:#F8FAFC; border:1px solid var(--borde-suave); border-radius:0.6rem; padding:1.6rem;"></div>
+                <div class="acciones-formulario" style="margin-top:1.6rem;">
+                    <button type="button" class="boton" id="btnConfirmarManual">Confirmar y publicar en el Banco</button>
+                    <button type="button" class="boton boton-gris" id="btnCancelarPreviaManual">Cancelar vista previa</button>
+                </div>
+            </div>
         </section>
 
         <!-- Lista de programas -->

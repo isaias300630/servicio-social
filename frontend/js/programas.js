@@ -173,17 +173,34 @@ function leerFormulario() {
     };
 }
 
-// Guardar: crea o actualiza segun haya id o no.
-document.getElementById('formularioPrograma').addEventListener('submit', async (e) => {
-    e.preventDefault();
+let propuestaManualPendiente = null;
 
-    const id = document.getElementById('idPrograma').value;
-    const datos = leerFormulario();
+function ocultarVistaPreviaManual() {
+    propuestaManualPendiente = null;
+    const caja = document.getElementById('vistaPreviaManual');
+    if (caja) caja.hidden = true;
+}
 
-    if (id && datos.estatus === 'rechazado' && !datos.motivo.trim()) {
-        return alert('Escribe el motivo del rechazo.');
-    }
+function mostrarVistaPreviaManual(datos) {
+    propuestaManualPendiente = datos;
+    const textoSelect = (id) => {
+        const sel = document.getElementById(id);
+        return sel && sel.selectedIndex >= 0 ? sel.options[sel.selectedIndex].textContent : '—';
+    };
+    document.getElementById('detallePreviaManual').innerHTML = `
+        <div><strong>Nombre del programa:</strong> ${escapar(datos.nombre)}</div>
+        <div><strong>Tipo:</strong> ${escapar(datos.tipo)} · <strong>Plan:</strong> ${escapar(datos.plan || 'Todos')}</div>
+        <div><strong>Dependencia:</strong> ${escapar(textoSelect('dependencia'))} · <strong>Periodo:</strong> ${escapar(textoSelect('periodo'))}</div>
+        <div><strong>Horas requeridas:</strong> ${Number(datos.horas)} · <strong>Cupo de alumnos:</strong> ${Number(datos.cupo)}</div>
+        <div><strong>Responsable:</strong> ${escapar(datos.responsable || '—')} (${escapar(datos.puesto || '—')})</div>
+        <div><strong>Actividades:</strong> ${escapar(datos.actividades || '—')}</div>
+    `;
+    const caja = document.getElementById('vistaPreviaManual');
+    caja.hidden = false;
+    caja.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+}
 
+async function enviarProgramaManual(id, datos) {
     try {
         const respuesta = await fetch(id ? `${api}/${id}` : api, {
             method: id ? 'PUT' : 'POST',
@@ -196,6 +213,7 @@ document.getElementById('formularioPrograma').addEventListener('submit', async (
         alert(respuesta.ok ? resultado.mensaje : 'Error: ' + resultado.mensaje);
 
         if (respuesta.ok) {
+            ocultarVistaPreviaManual();
             limpiarFormulario();
             cargarProgramas();
         }
@@ -203,6 +221,34 @@ document.getElementById('formularioPrograma').addEventListener('submit', async (
         console.error('Error al guardar:', error);
         alert('No se pudo guardar.');
     }
+}
+
+// Guardar: al crear muestra vista previa primero (CU07); al editar actualiza directo.
+document.getElementById('formularioPrograma').addEventListener('submit', async (e) => {
+    e.preventDefault();
+
+    const id = document.getElementById('idPrograma').value;
+    const datos = leerFormulario();
+
+    if (id && datos.estatus === 'rechazado' && !datos.motivo.trim()) {
+        return alert('Escribe el motivo del rechazo.');
+    }
+
+    if (!id) {
+        mostrarVistaPreviaManual(datos);
+        return;
+    }
+
+    await enviarProgramaManual(id, datos);
+});
+
+document.getElementById('btnConfirmarManual').addEventListener('click', async () => {
+    if (!propuestaManualPendiente) return;
+    await enviarProgramaManual('', propuestaManualPendiente);
+});
+
+document.getElementById('btnCancelarPreviaManual').addEventListener('click', () => {
+    ocultarVistaPreviaManual();
 });
 
 // Llena el formulario con los datos de un programa para editarlo.
