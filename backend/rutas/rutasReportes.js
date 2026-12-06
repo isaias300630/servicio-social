@@ -12,6 +12,18 @@ const router = express.Router();
 
 const ROLES_JEFES = ['Jefe de Oficina de SS', 'Jefe de Vinculacion'];
 
+const DOCUMENTOS_OBLIGATORIOS = [
+    { tipo: 'solicitud', nombre: 'Solicitud de Servicio Social' },
+    { tipo: 'carta_aceptacion', nombre: 'Carta de Aceptación' },
+    { tipo: 'kardex', nombre: 'Kárdex (Plan Anterior)', soloPlanViejo: true },
+    { tipo: 'reporte_bimestral_1', nombre: 'Reporte Bimestral 1' },
+    { tipo: 'reporte_bimestral_2', nombre: 'Reporte Bimestral 2' },
+    { tipo: 'reporte_bimestral_3', nombre: 'Reporte Bimestral 3' },
+    { tipo: 'memoria_final', nombre: 'Memoria Final' },
+    { tipo: 'carta_terminacion', nombre: 'Carta de Terminación' }
+];
+const TIPOS_VALIDOS = new Set(DOCUMENTOS_OBLIGATORIOS.map(d => d.tipo));
+
 router.use('/reportes', verificarSesion, (req, res, next) => {
     if (!ROLES_JEFES.includes(req.usuario.rol)) {
         return res.status(403).json({
@@ -111,7 +123,194 @@ router.get('/reportes/carreras', async (req, res) => {
     }
 });
 
-// Alumnos sin reporte bimestral.
+// CU14: Reporte de alumnos activos con documentos pendientes o incompletos en su expediente.
+router.get('/reportes/documentos-incompletos', async (req, res) => {
+    const { periodo, carrera, tipo } = req.query;
+
+    if (periodo !== undefined && periodo !== '' && !esIdValido(periodo)) {
+        return res.status(400).json({ success: false, mensaje: 'El periodo no es válido' });
+    }
+    const carreraLimpia = typeof carrera === 'string' ? carrera.trim() : '';
+    if (carreraLimpia.length > 100) {
+        return res.status(400).json({ success: false, mensaje: 'La carrera no es válida' });
+    }
+    const tipoLimpio = typeof tipo === 'string' && tipo.trim() ? tipo.trim() : 'todos';
+    if (tipoLimpio !== 'todos' && !TIPOS_VALIDOS.has(tipoLimpio)) {
+        return res.status(400).json({ success: false, mensaje: 'El tipo de documento seleccionado no es válido' });
+    }
+
+    try {
+        const pool = await getPool();
+
+        // 1. Determina el periodo escolar (seleccionado o activo).
+        const perRes = await pool.request()
+            .input('id_periodo', sql.Int, periodo ? Number(periodo) : null)
+            .query(`
+                if @id_periodo is null
+                    select top 1 id_periodo, nombre_periodo, fecha_inicio_pe, fecha_fin_pe
+                    from periodos_escolares
+                    where estatus_activo_pe = 1;
+                else
+                    select id_periodo, nombre_periodo, fecha_inicio_pe, fecha_fin_pe
+                    from periodos_escolares
+                    where id_periodo = @id_periodo;
+            `);
+
+        const infoPeriodo = perRes.recordset[0];
+        if (!infoPeriodo) {
+            return res.status(404).json({
+                success: false,
+                mensaje: periodo ? 'El periodo seleccionado no existe' : 'No hay un periodo escolar activo'
+            });
+        }
+
+        // 2. Obtiene alumnos con servicio social activo en el periodo y ultima version de cada documento entregado.
+        const datosRes = await pool.request()
+            .input('id_periodo', sql.Int, infoPeriodo.id_periodo)
+            .input('carrera', sql.VarChar(100), carreraLimpia || null)
+            .query(`
+                select x.id_expediente,
+                       e.numero_control,
+                       ltrim(rtrim(e.nombrees + ' ' + e.apellido_paterno_es + ' ' + isnull(e.apellido_materno_es, ''))) as nombre_completo,
+                       u.correousu as correo,
+                       e.carrera,
+                       e.semestre,
+                       isnull(e.plan_estudios, 'Plan Nuevo') as plan_estudios,
+                       p.nombre_programa as programa,
+                       d.nombre_empresa_de as institucion
+                from expedientes x
+                inner join estudiantes e on e.numero_control = x.numero_control
+                inner join usuarios u on u.id_usuario = e.id_usuario
+                left join programas_ss p on p.id_programa = x.id_programa
+                left join dependencias d on d.id_dependencia = p.id_dependencia
+                where x.estatus_ex = 'activo'
+                  and x.id_periodo = @id_periodo
+                  and (@carrera is null or e.carrera = @carrera)
+                order by e.carrera, nombre_completo;
+
+                with ultimos as (
+                    select doc.id_expediente,
+                           doc.tipo_documento,
+                           doc.estatus_validacion_do as estatus,
+                           doc.observaciones_doc as comentario,
+                           row_number() over (
+                               partition by doc.id_expediente, doc.tipo_documento
+                               order by doc.version_doc desc, doc.id_documento desc
+                           ) as rn
+                    from documentos doc
+                    inner join expedientes x on x.id_expediente = doc.id_expediente
+                    where x.estatus_ex = 'activo'
+                      and x.id_periodo = @id_periodo
+                      and isnull(doc.ruta_archivo, '') <> 'jefe'
+                )
+                select id_expediente, tipo_documento, estatus, comentario
+                from ultimos
+                where rn = 1;
+            `);
+
+        const expedientes = datosRes.recordsets[0] || [];
+        const docsPorExp = new Map();
+        for (const doc of (datosRes.recordsets[1] || [])) {
+            let mapa = docsPorExp.get(doc.id_expediente);
+            if (!mapa) {
+                mapa = new Map();
+                docsPorExp.set(doc.id_expediente, mapa);
+            }
+            mapa.set(doc.tipo_documento, doc);
+        }
+
+        let totalEvaluados = 0;
+        let completos = 0;
+        const alumnosIncompletos = [];
+
+        for (const al of expedientes) {
+            const esPlanViejo = String(al.plan_estudios || '').toLowerCase().includes('viejo');
+            const requeridos = DOCUMENTOS_OBLIGATORIOS.filter(doc => !doc.soloPlanViejo || esPlanViejo);
+            const docsAFiltrar = tipoLimpio === 'todos'
+                ? requeridos
+                : requeridos.filter(doc => doc.tipo === tipoLimpio);
+
+            // Si filtraron por kardex y el alumno es Plan Nuevo, no le aplica.
+            if (docsAFiltrar.length === 0) continue;
+
+            totalEvaluados++;
+            const mapaDocs = docsPorExp.get(al.id_expediente) || new Map();
+
+            let aceptadosTotales = 0;
+            for (const reqDoc of requeridos) {
+                const sub = mapaDocs.get(reqDoc.tipo);
+                if (sub && sub.estatus === 'aceptado') aceptadosTotales++;
+            }
+
+            const faltantes = [];
+            for (const docEval of docsAFiltrar) {
+                const sub = mapaDocs.get(docEval.tipo);
+                if (!sub || sub.estatus !== 'aceptado') {
+                    faltantes.push({
+                        tipo: docEval.tipo,
+                        nombre: docEval.nombre,
+                        estatus: sub ? sub.estatus : 'sin entrega',
+                        comentario: sub && sub.comentario ? sub.comentario : ''
+                    });
+                }
+            }
+
+            if (faltantes.length === 0) {
+                completos++;
+            } else {
+                alumnosIncompletos.push({
+                    numero_control: al.numero_control,
+                    nombre_completo: al.nombre_completo,
+                    correo: al.correo,
+                    carrera: al.carrera,
+                    semestre: al.semestre,
+                    plan_estudios: al.plan_estudios,
+                    programa: al.programa,
+                    institucion: al.institucion,
+                    aceptados: aceptadosTotales,
+                    requeridos: requeridos.length,
+                    faltantes
+                });
+            }
+        }
+
+        const etiquetaTipo = tipoLimpio === 'todos'
+            ? 'Todos los documentos obligatorios'
+            : (DOCUMENTOS_OBLIGATORIOS.find(d => d.tipo === tipoLimpio) || {}).nombre;
+
+        try {
+            await pool.request()
+                .input('id_usuario', sql.Int, req.usuario.id_usuario)
+                .input('accion', sql.VarChar(255), 'Reporte de alumnos con documentos incompletos')
+                .input('detalles', sql.VarChar(sql.MAX),
+                    `Periodo: ${infoPeriodo.nombre_periodo}, documento: ${etiquetaTipo}, carrera: ${carreraLimpia || 'todas'} (${alumnosIncompletos.length} con faltantes)`)
+                .query('insert into bitacora_logs (id_usuario, accion, detalles) values (@id_usuario, @accion, @detalles)');
+        } catch (errBit) {
+            console.error('No se pudo registrar en la bitacora:', errBit.message);
+        }
+
+        res.json({
+            success: true,
+            resumen: {
+                periodo: infoPeriodo.nombre_periodo,
+                tipo: tipoLimpio,
+                tipo_nombre: etiquetaTipo,
+                carrera: carreraLimpia || null,
+                total_activos: totalEvaluados,
+                completos,
+                incompletos: alumnosIncompletos.length
+            },
+            alumnos: alumnosIncompletos,
+            mensaje: alumnosIncompletos.length === 0
+                ? 'No se encontraron alumnos con documentos pendientes o incompletos para el criterio seleccionado'
+                : null
+        });
+    } catch (err) {
+        responderErrorSql(res, err, 'Error al generar el reporte de documentos incompletos');
+    }
+});
+
+// Alumnos sin reporte bimestral (retrocompatibilidad).
 router.get('/reportes/sin-reporte-bimestral', async (req, res) => {
     const { bimestre, periodo, carrera } = req.query;
 

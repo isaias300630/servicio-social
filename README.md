@@ -135,7 +135,7 @@ Entra a: **http://localhost:3000/index.html**
 | `PUT /api/alumno/datos` | Alumno | Actualiza teléfono (10 dígitos), domicilio y dirección (CU03). |
 | `GET /api/alumno/programas` | Alumno | Lista programas aprobados del periodo activo con cupo disponible y compatibles con su plan. |
 | `POST /api/alumno/solicitud` | Alumno | Inscribe al alumno en un programa del banco descontando atómicamente un lugar disponible (CU06). |
-| `POST /api/alumno/documentos` | Alumno | Sube un archivo PDF (`<= 5 MB`, validado por cabecera `%PDF`) creando nueva versión si el anterior fue rechazado (CU09). |
+| `POST /api/alumno/documentos` | Alumno | Sube un archivo PDF (`<= 5 MB`, validado por cabecera `%PDF`), valida fecha de reportes bimestrales contra `calendario_reportes` (CU12) y registra en bitácora (CU11/CU12). |
 | `GET /api/alumno/documentos/:id` | Alumno | Visualiza el archivo PDF subido por el propio alumno. |
 
 ### 5. Validación de Documentos, Reporte Bimestral y Constancias (`rutasValidacion.js`, `rutasReportes.js`, `rutasConstancias.js`)
@@ -145,7 +145,8 @@ Entra a: **http://localhost:3000/index.html**
 | `GET /api/validacion/documentos/:id` | Jefe Oficina / Vinculación | Abre el archivo PDF del alumno para revisión. |
 | `PUT /api/validacion/documentos/:id` | Jefe Oficina / Vinculación | Acepta (registrando porcentaje de créditos en caso de kárdex) o rechaza con comentario obligatorio (CU11). |
 | `GET /api/reportes/carreras` | Jefe Oficina / Vinculación | Lista las carreras registradas para filtrar el reporte bimestral. |
-| `GET /api/reportes/sin-reporte-bimestral` | Jefe Oficina / Vinculación | Cruza alumnos activos contra entregas del bimestre (1, 2 o 3) y devuelve resumen y lista de omisos imprimible en PDF (CU12). |
+| `GET /api/reportes/documentos-incompletos` | Jefe Oficina / Vinculación | Cruza alumnos activos contra todos los documentos obligatorios del expediente (filtrable por periodo, carrera y tipo de documento) con exportación CSV e impresión PDF (CU14). |
+| `GET /api/reportes/sin-reporte-bimestral` | Jefe Oficina / Vinculación | Cruza alumnos activos contra entregas del bimestre (1, 2 o 3) y devuelve resumen y lista de omisos imprimible en PDF. |
 | `GET /api/constancias/alumnos` | Jefe Oficina / Vinculación | Lista alumnos con servicio activo y el estado de sus 4 requisitos de liberación (`reportes 1, 2, 3` y `carta de terminación`) (CU15). |
 | `POST /api/constancias` | Jefe Oficina / Vinculación | Sube la Constancia de Terminación en PDF asignando folio único `ITC-SS-AAAA-0001` y completando las horas del expediente (CU15). |
 | `GET /api/constancias/:id/pdf` | Jefe / Alumno dueño | Descarga el PDF de la Constancia de Terminación. |

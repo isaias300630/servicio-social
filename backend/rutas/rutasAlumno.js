@@ -24,6 +24,111 @@ router.use('/alumno', verificarSesion, (req, res, next) => {
     next();
 });
 
+// Fecha actual del servidor en horario de Culiacan (America/Mazatlan) en formato YYYY-MM-DD.
+function obtenerFechaHoyServidor() {
+    const partes = new Intl.DateTimeFormat('en-CA', {
+        timeZone: 'America/Mazatlan',
+        year: 'numeric',
+        month: '2-digit',
+        day: '2-digit'
+    }).formatToParts(new Date());
+    const get = (t) => (partes.find(p => p.type === t) || {}).value || '';
+    return `${get('year')}-${get('month')}-${get('day')}`;
+}
+
+function isoSoloFecha(valor) {
+    if (!valor) return null;
+    if (valor instanceof Date && !Number.isNaN(valor.getTime())) {
+        return valor.toISOString().slice(0, 10);
+    }
+    const s = String(valor).trim();
+    return /^\d{4}-\d{2}-\d{2}/.test(s) ? s.slice(0, 10) : null;
+}
+
+function formatearFechaMx(iso) {
+    if (!iso) return '—';
+    const [anio, mes, dia] = iso.split('-');
+    return `${dia}/${mes}/${anio}`;
+}
+
+// CU12: Valida que la fecha actual del servidor este dentro del rango del calendario para un reporte bimestral.
+async function validarFechaReporteBimestral(pool, idUsuario, tipoDocumento) {
+    const coincidencia = /^reporte_bimestral_([1-3])$/.exec(String(tipoDocumento || ''));
+    if (!coincidencia) return { permitido: true };
+
+    const numBimestre = Number(coincidencia[1]);
+    const hoy = obtenerFechaHoyServidor();
+
+    const r = await pool.request()
+        .input('id_usuario', sql.Int, idUsuario)
+        .input('bimestre', sql.Int, numBimestre)
+        .query(`
+            select top 1
+                x.id_expediente,
+                x.id_periodo,
+                pe.nombre_periodo,
+                cr.id_calendario,
+                cr.fecha_inicio_cr,
+                cr.fecha_limite_cr
+            from expedientes x
+            inner join estudiantes e on e.numero_control = x.numero_control
+            left join periodos_escolares pe on pe.id_periodo = x.id_periodo
+            left join calendario_reportes cr
+                on cr.id_periodo = x.id_periodo and cr.numero_bimestre = @bimestre
+            where e.id_usuario = @id_usuario
+              and x.estatus_ex = 'activo';
+        `);
+
+    const info = r.recordset[0];
+    if (!info) {
+        // Deja que sp_SubirDocumento responda el mensaje estandar si no tiene expediente activo.
+        return { permitido: true };
+    }
+
+    const inicioIso = isoSoloFecha(info.fecha_inicio_cr);
+    const limiteIso = isoSoloFecha(info.fecha_limite_cr);
+
+    if (!inicioIso || !limiteIso) {
+        const detalle = `Intento de entrega de reporte bimestral ${numBimestre} sin calendario configurado (${info.nombre_periodo || 'sin periodo'})`;
+        await pool.request()
+            .input('id_usuario', sql.Int, idUsuario)
+            .input('accion', sql.VarChar(255), 'Entrega fuera de periodo')
+            .input('detalles', sql.VarChar(sql.MAX), detalle)
+            .query('insert into bitacora_logs (id_usuario, accion, detalles) values (@id_usuario, @accion, @detalles)');
+
+        return {
+            permitido: false,
+            mensaje: `No hay fechas configuradas en el calendario escolar para el reporte bimestral ${numBimestre}. Consulta a la Oficina de Servicio Social.`
+        };
+    }
+
+    if (hoy < inicioIso || hoy > limiteIso) {
+        const motivo = hoy < inicioIso
+            ? `La entrega del reporte bimestral ${numBimestre} aún no inicia (periodo establecido: del ${formatearFechaMx(inicioIso)} al ${formatearFechaMx(limiteIso)}).`
+            : `El periodo de recepción del reporte bimestral ${numBimestre} ha concluido (estuvo vigente del ${formatearFechaMx(inicioIso)} al ${formatearFechaMx(limiteIso)}).`;
+
+        await pool.request()
+            .input('id_usuario', sql.Int, idUsuario)
+            .input('accion', sql.VarChar(255), 'Entrega fuera de periodo')
+            .input('detalles', sql.VarChar(sql.MAX),
+                `Bloqueado reporte bimestral ${numBimestre} el ${formatearFechaMx(hoy)}; ventana permitida: ${formatearFechaMx(inicioIso)} a ${formatearFechaMx(limiteIso)}`)
+            .query('insert into bitacora_logs (id_usuario, accion, detalles) values (@id_usuario, @accion, @detalles)');
+
+        return { permitido: false, mensaje: motivo };
+    }
+
+    return {
+        permitido: true,
+        validacion: {
+            numBimestre,
+            hoy,
+            inicioIso,
+            limiteIso,
+            periodo: info.nombre_periodo || ''
+        }
+    };
+}
+
 // Todo lo que muestra el panel: datos, programa, documentos y fechas de reportes.
 router.get('/alumno/panel', async (req, res) => {
     try {
@@ -37,7 +142,8 @@ router.get('/alumno/panel', async (req, res) => {
             programa: r.recordsets[1][0] || null,
             documentos: r.recordsets[2],
             calendario: r.recordsets[3],
-            constancia: (r.recordsets[4] && r.recordsets[4][0]) || null
+            constancia: (r.recordsets[4] && r.recordsets[4][0]) || null,
+            fecha_servidor: obtenerFechaHoyServidor()
         });
     } catch (err) {
         responderErrorSql(res, err, 'Error al cargar el panel');
@@ -121,6 +227,17 @@ router.post('/alumno/documentos', (req, res) => {
 
         try {
             const pool = await getPool();
+
+            // CU12: Valida que los reportes bimestrales se suban estrictamente dentro de su ventana oficial.
+            const chequeoFecha = await validarFechaReporteBimestral(pool, req.usuario.id_usuario, req.body.tipo);
+            if (!chequeoFecha.permitido) {
+                return res.status(400).json({
+                    success: false,
+                    fuera_de_periodo: true,
+                    mensaje: chequeoFecha.mensaje
+                });
+            }
+
             await pool.request()
                 .input('id_usuario', sql.Int, req.usuario.id_usuario)
                 .input('tipo', sql.VarChar(50), req.body.tipo)
@@ -128,6 +245,19 @@ router.post('/alumno/documentos', (req, res) => {
                 .input('tamano', sql.Int, archivo.size)
                 .input('contenido', sql.VarBinary(sql.MAX), archivo.buffer)
                 .execute('sp_SubirDocumento');
+
+            // CU12 paso 5: deja constancia de la validacion de fecha en la bitacora.
+            if (chequeoFecha.validacion) {
+                const v = chequeoFecha.validacion;
+                try {
+                    await pool.request()
+                        .input('id_usuario', sql.Int, req.usuario.id_usuario)
+                        .input('accion', sql.VarChar(255), 'Validacion fecha reporte bimestral')
+                        .input('detalles', sql.VarChar(sql.MAX),
+                            `Reporte bimestral ${v.numBimestre} validado en fecha (${formatearFechaMx(v.hoy)}) dentro del periodo ${formatearFechaMx(v.inicioIso)} - ${formatearFechaMx(v.limiteIso)}`)
+                        .query('insert into bitacora_logs (id_usuario, accion, detalles) values (@id_usuario, @accion, @detalles)');
+                } catch (_) {}
+            }
 
             res.status(201).json({ success: true, mensaje: 'Documento subido correctamente' });
         } catch (err) {

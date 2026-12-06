@@ -212,10 +212,13 @@ async function solicitar(id) {
     cargarPanel();
 }
 
-// Lista de documentos con su estado y botones.
+// Lista de documentos con su estado, ventanas de entrega bimestral (CU12) y botones.
 function mostrarDocumentos(lista, datos) {
     document.getElementById('notaDocumentos').hidden = Boolean(datos.programa);
     document.getElementById('notaDocumentos').textContent = 'Cuando solicites tu programa podrás subir tus documentos.';
+
+    const hoyServidor = datos.fecha_servidor || new Date().toISOString().slice(0, 10);
+    const calendario = Array.isArray(datos.calendario) ? datos.calendario : [];
 
     document.getElementById('listaDocumentos').innerHTML = lista.map(d => {
         // La version mas nueva viene primero.
@@ -225,7 +228,31 @@ function mostrarDocumentos(lista, datos) {
             ? datos.documentos.find(x => x.tipo_documento === 'reporte_bimestral_' + (d.bimestre - 1))
             : null;
         const enOrden = !(d.bimestre > 1) || (anterior && anterior.estatus !== 'rechazado');
-        const puedeSubir = datos.programa && enOrden && (!subido || subido.estatus === 'rechazado');
+
+        // CU12: Validacion visual de la ventana oficial de entrega del reporte bimestral.
+        let enFecha = true;
+        let notaFecha = '';
+        if (d.bimestre) {
+            const ventana = calendario.find(c => Number(c.numero_bimestre) === d.bimestre);
+            const iniIso = ventana && ventana.fecha_inicio_cr ? String(ventana.fecha_inicio_cr).slice(0, 10) : null;
+            const finIso = ventana && ventana.fecha_limite_cr ? String(ventana.fecha_limite_cr).slice(0, 10) : null;
+
+            if (!iniIso || !finIso) {
+                enFecha = false;
+                notaFecha = 'Sin fechas configuradas en el calendario del periodo.';
+            } else if (hoyServidor < iniIso) {
+                enFecha = false;
+                notaFecha = `Periodo de entrega: del ${fecha(iniIso)} al ${fecha(finIso)} (aún no inicia).`;
+            } else if (hoyServidor > finIso) {
+                enFecha = false;
+                notaFecha = `Periodo de recepción concluido (del ${fecha(iniIso)} al ${fecha(finIso)}).`;
+            } else {
+                notaFecha = `Periodo vigente: del ${fecha(iniIso)} al ${fecha(finIso)}.`;
+            }
+        }
+
+        const yaEntregado = subido && subido.estatus !== 'rechazado';
+        const puedeSubir = datos.programa && enOrden && enFecha && (!subido || subido.estatus === 'rechazado');
 
         return `
             <li class="documento">
@@ -233,6 +260,7 @@ function mostrarDocumentos(lista, datos) {
                     <p class="documento__nombre">${d.nombre}
                         <span class="estatus estatus-${subido ? subido.estatus : 'vacio'}">${subido ? ESTADOS[subido.estatus] : 'Sin entregar'}</span>
                     </p>
+                    ${d.bimestre && notaFecha && !yaEntregado ? `<p class="documento__detalle">${escapar(notaFecha)}</p>` : ''}
                     ${d.bimestre > 1 && !enOrden && !subido ? `<p class="documento__detalle">Se habilita al entregar el reporte bimestral ${d.bimestre - 1}</p>` : ''}
                     ${subido ? `<p class="documento__detalle">${escapar(subido.nombre_archivo)} · versión ${subido.version_doc}</p>` : ''}
                     ${subido && subido.comentario ? `<p class="documento__comentario">Motivo del rechazo: ${escapar(subido.comentario)}</p>` : ''}
