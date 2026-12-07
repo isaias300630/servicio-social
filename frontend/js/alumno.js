@@ -238,8 +238,8 @@ function mostrarDocumentos(lista, datos) {
             : null;
         const enOrden = !(d.bimestre > 1) || (anterior && anterior.estatus !== 'rechazado');
 
-        // CU12: Validacion visual de la ventana oficial de entrega del reporte bimestral.
-        let enFecha = true;
+        // Sin bloqueo por fechas para permitir pruebas de subida de reportes bimestrales en cualquier dia.
+        const enFecha = true;
         let notaFecha = '';
         if (d.bimestre) {
             const ventana = calendario.find(c => Number(c.numero_bimestre) === d.bimestre);
@@ -247,18 +247,8 @@ function mostrarDocumentos(lista, datos) {
             const rawFin = ventana && (ventana.limite || ventana.fecha_limite_cr);
             const iniIso = rawIni ? String(rawIni).slice(0, 10) : null;
             const finIso = rawFin ? String(rawFin).slice(0, 10) : null;
-
-            if (!iniIso || !finIso) {
-                enFecha = false;
-                notaFecha = 'Sin fechas configuradas en el calendario del periodo.';
-            } else if (hoyServidor < iniIso) {
-                enFecha = false;
-                notaFecha = `Periodo de entrega: del ${fecha(iniIso)} al ${fecha(finIso)} (aún no inicia).`;
-            } else if (hoyServidor > finIso) {
-                enFecha = false;
-                notaFecha = `Periodo de recepción concluido (del ${fecha(iniIso)} al ${fecha(finIso)}).`;
-            } else {
-                notaFecha = `Periodo vigente: del ${fecha(iniIso)} al ${fecha(finIso)}.`;
+            if (iniIso && finIso) {
+                notaFecha = `Fechas de referencia: del ${fecha(iniIso)} al ${fecha(finIso)}.`;
             }
         }
 
