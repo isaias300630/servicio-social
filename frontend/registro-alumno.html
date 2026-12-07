@@ -1,0 +1,108 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Registro de Alumno | Servicio Social - TecNM Campus Culiacán</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Montserrat:wght@400;500;600;700;800&family=Open+Sans:wght@400;600;700&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="css/estilos.css">
+    <link rel="stylesheet" href="css/programas.css">
+</head>
+<body>
+    <main class="pagina">
+        <header class="encabezado">
+            <div>
+                <p class="encabezado__rol">Autorregistro Institucional (FORMS)</p>
+                <h1 class="titulo">Registro de Nuevo Alumno</h1>
+            </div>
+            <nav class="barra">
+                <a href="index.html" class="boton boton-outline">Volver a Iniciar Sesión</a>
+            </nav>
+        </header>
+
+        <section class="tarjeta" id="tarjetaExito" hidden>
+            <div class="cabecera-seccion">
+                <h2 class="subtitulo">¡Usuario registrado con éxito!</h2>
+                <span class="estatus estatus-aprobado">Acceso habilitado</span>
+            </div>
+            <p style="font-size:1.5rem; line-height:1.6; margin-bottom:1.4rem;">
+                Tu cuenta de Servicio Social quedó activa de inmediato. Guarda tus credenciales iniciales y cambia tu contraseña al ingresar (CU05):
+            </p>
+            <div id="datosAccesoGenerado" style="background:#F8FAFC; border:1.5px solid var(--tecnm-azul); border-radius:0.6rem; padding:1.6rem; font-size:1.45rem; line-height:1.8; margin-bottom:1.8rem;"></div>
+            <a href="index.html" class="boton">Ir a Iniciar Sesión</a>
+        </section>
+
+        <section class="tarjeta" id="tarjetaFormulario">
+            <div class="cabecera-seccion">
+                <h2 class="subtitulo">Datos personales y académicos</h2>
+                <span class="nota-obligatorio">* Campos obligatorios</span>
+            </div>
+
+            <form id="formRegistroAlumno">
+                <div class="rejilla">
+                    <div class="campo">
+                        <label for="numero_control">Número de control *</label>
+                        <input type="text" id="numero_control" maxlength="9" placeholder="Ej. 23170186" required>
+                    </div>
+                    <div class="campo">
+                        <label for="correo">Correo institucional *</label>
+                        <input type="email" id="correo" maxlength="100" placeholder="l23170186@culiacan.tecnm.mx" required>
+                    </div>
+                    <div class="campo">
+                        <label for="nombre">Nombre(s) *</label>
+                        <input type="text" id="nombre" maxlength="100" required>
+                    </div>
+                    <div class="campo">
+                        <label for="apellido_paterno">Apellido paterno *</label>
+                        <input type="text" id="apellido_paterno" maxlength="100" required>
+                    </div>
+                    <div class="campo">
+                        <label for="apellido_materno">Apellido materno</label>
+                        <input type="text" id="apellido_materno" maxlength="100">
+                    </div>
+                    <div class="campo">
+                        <label for="carrera">Carrera *</label>
+                        <input type="text" id="carrera" maxlength="100" placeholder="Ej. Ingeniería en Sistemas Computacionales" required>
+                    </div>
+                    <div class="campo">
+                        <label for="semestre">Semestre actual *</label>
+                        <input type="number" id="semestre" min="1" max="15" value="7" required>
+                    </div>
+                    <div class="campo">
+                        <label for="telefono">Teléfono (10 dígitos) *</label>
+                        <input type="tel" id="telefono" maxlength="10" inputmode="numeric" placeholder="Ej. 6671234567" required>
+                    </div>
+                    <div class="campo">
+                        <label for="domicilio">Domicilio (calle y número)</label>
+                        <input type="text" id="domicilio" maxlength="255" placeholder="Ej. Av. Álvaro Obregón #123">
+                    </div>
+                    <div class="campo">
+                        <label for="direccion">Colonia, ciudad y C.P.</label>
+                        <input type="text" id="direccion" maxlength="255" placeholder="Ej. Col. Guadalupe, Culiacán, Sinaloa">
+                    </div>
+                </div>
+
+                <div class="acciones-formulario">
+                    <button type="submit" class="boton" id="btnRegistrar">Confirmar y registrarme</button>
+                    <a href="index.html" class="boton boton-gris">Cancelar</a>
+                </div>
+            </form>
+        </section>
+    </main>
+
+    <footer class="footer-tecnm">
+        <div class="footer-tecnm__contenedor">
+            <div>
+                <strong>Instituto Tecnológico de Culiacán</strong> · Juan de Dios Bátiz 310 Pte., Col. Guadalupe, Culiacán, Sinaloa.
+            </div>
+            <div>
+                © 2026 Tecnológico Nacional de México
+            </div>
+        </div>
+    </footer>
+
+    <script src="js/registro-alumno.js"></script>
+</body>
+</html>

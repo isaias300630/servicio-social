@@ -30,32 +30,51 @@ router.get('/roles', verificarSesion, soloAdministrador, async (req, res) => {
     }
 });
 
-// Alta de personal (Jefe de Oficina, Jefe de Vinculacion u otro Administrador).
+// Alta de personal (Jefe de Oficina, Jefe de Vinculacion u otro Administrador) — CU01.
 router.post('/crear-usuario', verificarSesion, soloAdministrador, async (req, res) => {
-    const { nombre, paterno, materno, correo, password, id_rol, departamento } = req.body;
+    const { nombre, paterno, materno, correo, password, id_rol, departamento, numero_empleado } = req.body;
+    const numEmpLimpio = typeof numero_empleado === 'string' ? numero_empleado.trim().toUpperCase() : '';
 
-    // Datos obligatorios.
-    if (!esTextoValido(nombre, 100) || !esTextoValido(paterno, 100) || !correo || !password || !id_rol) {
-        return res.status(400).json({ success: false, mensaje: 'Faltan datos obligatorios' });
+    // Datos obligatorios (CU01).
+    if (!esTextoValido(nombre, 100) || !esTextoValido(paterno, 100) || !correo || !password || !id_rol || !numEmpLimpio) {
+        return res.status(400).json({ success: false, mensaje: 'Faltan datos obligatorios (incluyendo número de empleado)' });
+    }
+    if (!/^[A-Z0-9-]{3,30}$/.test(numEmpLimpio)) {
+        return res.status(400).json({ success: false, mensaje: 'El número de empleado debe tener entre 3 y 30 caracteres alfanuméricos' });
     }
     if (!esCorreoInstitucional(correo)) {
         return res.status(400).json({ success: false, mensaje: 'El correo debe ser institucional (@culiacan.tecnm.mx)' });
     }
-    // Politica de contrasenas.
+    // Politica de contrasenas (5b).
     if (!cumplePolitica(password)) {
-        return res.status(400).json({ success: false, mensaje: MENSAJE_POLITICA });
+        return res.status(400).json({ success: false, mensaje: 'La contraseña debe contener al menos 10 caracteres, una mayúscula y un número' });
     }
     if (!esIdValido(id_rol)) {
         return res.status(400).json({ success: false, mensaje: 'El rol no es válido' });
     }
 
     try {
+        const pool = await getPool();
+        const correoLimpio = correo.trim().toLowerCase();
+
+        // Extension 5c: verifica que ni el correo ni el Numero de Empleado existan previamente.
+        const dupRes = await pool.request()
+            .input('correo', sql.VarChar(100), correoLimpio)
+            .input('patron_emp', sql.VarChar(120), `%"numero_empleado":"${numEmpLimpio}"%`)
+            .query(`
+                select
+                    (select count(*) from usuarios where correousu = @correo) as dup_correo,
+                    (select count(*) from bitacora_logs where accion = 'REGISTRO_EMPLEADO' and detalles like @patron_emp) as dup_emp;
+            `);
+        const dup = dupRes.recordset[0] || { dup_correo: 0, dup_emp: 0 };
+        if (dup.dup_correo > 0 || dup.dup_emp > 0) {
+            return res.status(409).json({ success: false, mensaje: 'El usuario ya se encuentra registrado' });
+        }
+
         const contrasenaCifrada = await bcrypt.hash(password, 10);
 
-        // El procedimiento revisa que el rol exista y que el correo no este repetido.
-        const pool = await getPool();
         await pool.request()
-            .input('correo', sql.VarChar(100), correo.trim().toLowerCase())
+            .input('correo', sql.VarChar(100), correoLimpio)
             .input('password', sql.VarChar(255), contrasenaCifrada)
             .input('id_rol', sql.Int, Number(id_rol))
             .input('nombre', sql.VarChar(100), nombre.trim())
@@ -64,6 +83,17 @@ router.post('/crear-usuario', verificarSesion, soloAdministrador, async (req, re
             .input('depto', sql.VarChar(100), departamento ? String(departamento).trim() : null)
             .input('id_admin', sql.Int, req.usuario.id_usuario)
             .execute('sp_RegistrarPersonal');
+
+        // Registra el Numero de Empleado en bitacora_logs para control de unicidad y auditoria.
+        await pool.request()
+            .input('id_usuario', sql.Int, req.usuario.id_usuario)
+            .input('accion', sql.VarChar(255), 'REGISTRO_EMPLEADO')
+            .input('detalles', sql.VarChar(sql.MAX), JSON.stringify({
+                numero_empleado: numEmpLimpio,
+                correo: correoLimpio,
+                nombre: `${nombre.trim()} ${paterno.trim()}${materno ? ' ' + String(materno).trim() : ''}`
+            }))
+            .query('insert into bitacora_logs (id_usuario, accion, detalles) values (@id_usuario, @accion, @detalles)');
 
         res.status(201).json({ success: true, mensaje: 'Usuario registrado correctamente' });
     } catch (err) {

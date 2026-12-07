@@ -228,6 +228,29 @@ router.post('/cartas/generar', verificarSesion, soloJefes, async (req, res) => {
             });
         }
 
+        // Extension 6a (CU10): valida que los datos requeridos para la plantilla esten completos.
+        const faltantesPlantilla = [];
+        if (!String(datos.alumno || '').trim()) faltantesPlantilla.push('nombre del alumno');
+        if (!String(datos.numero_control || '').trim()) faltantesPlantilla.push('número de control');
+        if (!String(datos.carrera || '').trim()) faltantesPlantilla.push('carrera del alumno');
+        if (!String(datos.nombre_programa || '').trim()) faltantesPlantilla.push('nombre del programa');
+        if (!String(datos.institucion || '').trim()) faltantesPlantilla.push('dependencia o empresa');
+        if (!String(datos.nombre_responsable || datos.nombre_titular || '').trim()) {
+            faltantesPlantilla.push('responsable de la dependencia');
+        }
+        if (['carta_aceptacion', 'reporte_bimestral', 'carta_terminacion'].includes(tipo_formato) &&
+            !String(datos.actividades_realizar || '').trim()) {
+            faltantesPlantilla.push('actividades a realizar del programa');
+        }
+
+        if (faltantesPlantilla.length > 0) {
+            return res.status(400).json({
+                success: false,
+                faltantes: faltantesPlantilla,
+                mensaje: `Datos incompletos para expedir el documento. Falta completar: ${faltantesPlantilla.join(', ')}.`
+            });
+        }
+
         const emisorInfo = r.recordsets[1][0] || {};
         const calendario = r.recordsets[2] || [];
         const entregados = Number((r.recordsets[3][0] && r.recordsets[3][0].entregados) || 0);
